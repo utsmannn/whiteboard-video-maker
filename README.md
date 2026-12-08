@@ -46,7 +46,8 @@ Run it again to update. To pick a version or folder, pass options after `sh -s -
 `skills/whiteboard-video` teaches an agent to use the binary: plan the narration and the
 board, loop on `whiteboard check`, review a contact sheet, add a voice-over, and render.
 `references/patterns.md` holds four layouts that pass the gate (checklist, comparison, cycle,
-map with pins), and `evals/` the test prompts used to check the skill.
+map with pins). The test prompts used to check the skill live outside it, in
+`evals/whiteboard-video/`, so they are not installed with it.
 
 The voice-over comes from ElevenLabs or Google Gemini, with the user's own API key.
 `scripts/voice.py` (Python 3, no packages) makes one clip per say line and speaks only the
@@ -209,7 +210,8 @@ src/engine/vector.ts    SVG and GeoJSON to strokes: transforms, simplification, 
 src/remotion/           board, ink, tools, subtitles, contact sheet
 examples/               ai-agent.json, narrated.json, peta.json
 scripts/                build-bin.sh (binary), release.sh (GitHub release), font and texture tools
-skills/whiteboard-video/ the agent skill, its reference patterns and its tests
+skills/whiteboard-video/ the agent skill: SKILL.md, reference patterns, voice.py
+evals/whiteboard-video/  test prompts and graders for the skill
 install.sh              installer for GitHub releases
 ```
 
