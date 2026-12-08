@@ -1,17 +1,7 @@
 #!/bin/sh
-# Install `whiteboard` (macOS on Apple silicon) from the GitHub releases of
-# utsmannn/whiteboard-video-maker, then prepare everything it needs to render.
-#
+# Installs or updates `whiteboard` from the private GitHub releases of
+# utsmannn/whiteboard-video-maker, then runs `whiteboard setup`. Options: --help.
 #   gh api -H "Accept: application/vnd.github.raw" repos/utsmannn/whiteboard-video-maker/contents/install.sh | sh
-#
-# Options, as flags (after `sh -s --` when piped) or environment variables:
-#   --version v0.1.0   WHITEBOARD_VERSION     a release tag; default: the latest release
-#   --bin-dir DIR      WHITEBOARD_BIN_DIR     where the binary goes; default: ~/.local/bin
-#   --no-setup         WHITEBOARD_NO_SETUP=1  skip unpacking the renderer and downloading Chrome
-#
-# The repository is private: the script uses the GitHub CLI when it is logged in,
-# otherwise a token in GH_TOKEN or GITHUB_TOKEN (scope: repo).
-# Running it again updates to the latest release.
 set -eu
 
 REPO="utsmannn/whiteboard-video-maker"
@@ -30,10 +20,11 @@ die() {
 
 usage() {
   cat <<'EOF'
-Install or update whiteboard from utsmannn/whiteboard-video-maker (private).
-  --version TAG   a release tag, e.g. v0.1.0 (default: the latest release)
-  --bin-dir DIR   where the binary goes (default: ~/.local/bin)
-  --no-setup      skip unpacking the renderer and downloading Chrome
+Installs or updates whiteboard from utsmannn/whiteboard-video-maker (private).
+When piped into sh, pass options after `sh -s --`.
+  --version TAG   a release tag, e.g. v0.1.0 (default: the latest)    env WHITEBOARD_VERSION
+  --bin-dir DIR   where the binary goes (default: ~/.local/bin)       env WHITEBOARD_BIN_DIR
+  --no-setup      skip unpacking the renderer and downloading Chrome  env WHITEBOARD_NO_SETUP=1
 Access: a logged-in GitHub CLI, or GH_TOKEN / GITHUB_TOKEN with the repo scope.
 EOF
 }
@@ -50,14 +41,12 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-# 1. This machine ------------------------------------------------------------------
 [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ] ||
   die "whiteboard renders on macOS with Apple silicon only; this is $(uname -s) $(uname -m)."
 for tool in tar shasum curl; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is missing" "It ships with macOS; check your PATH."
 done
 
-# 2. Access to the private repository --------------------------------------------------
 TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
 if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
   VIA=gh
@@ -77,7 +66,6 @@ api() { # api PATH -> JSON on stdout
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/whiteboard-install.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
-# 3. Which release ----------------------------------------------------------------------
 step "Finding the release"
 if [ "$VERSION" = "latest" ]; then
   api "repos/$REPO/releases/latest" > "$TMP/release.json" 2>/dev/null || die "no release found in $REPO" "Publish one with scripts/release.sh."
@@ -88,7 +76,6 @@ TAG=$(plutil -extract tag_name raw -o - "$TMP/release.json")
 ASSET="whiteboard-$TAG-darwin-arm64.tar.gz"
 say "  $TAG"
 
-# 4. Download and verify ------------------------------------------------------------------
 step "Downloading $ASSET"
 if [ "$VIA" = gh ]; then
   gh release download "$TAG" --repo "$REPO" --pattern "$ASSET" --pattern "$ASSET.sha256" --dir "$TMP"
@@ -108,7 +95,6 @@ fi
 (cd "$TMP" && shasum -a 256 -c "$ASSET.sha256" >/dev/null) || die "the download does not match its checksum" "Run the script again."
 say "  checksum ok"
 
-# 5. Install ----------------------------------------------------------------------------
 step "Installing into $BIN_DIR"
 tar -xzf "$TMP/$ASSET" -C "$TMP"
 [ -f "$TMP/whiteboard" ] || die "the archive has no whiteboard binary"
@@ -121,15 +107,13 @@ xattr -d com.apple.quarantine "$BIN_DIR/whiteboard" 2>/dev/null || true
 if [ -n "$PREVIOUS" ]; then say "  replaced $PREVIOUS"; fi
 say "  $("$BIN_DIR/whiteboard" version)"
 
-# 6. Renderer and Chrome ----------------------------------------------------------------
 if [ "$SETUP" = 1 ]; then
-  step "Preparing the renderer (Chrome headless shell is about 90 MB, downloaded once)"
+  step "Preparing the renderer (Chrome headless shell is a 98 MB download, once)"
   "$BIN_DIR/whiteboard" setup
 else
   say "  skipped the renderer setup; the first render will do it (or run \`whiteboard setup\`)"
 fi
 
-# 7. PATH ----------------------------------------------------------------------------------
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;
   *)

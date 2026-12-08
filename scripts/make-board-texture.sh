@@ -1,8 +1,6 @@
 #!/bin/sh
-# Builds public/board-texture.png: a seamless 1024px tile of whiteboard wear, as dark
-# marks on transparency: fine grain, broad mottling and a few faint wipe streaks.
-# Eraser swirls and ghost writing are drawn by the renderer, not baked in here.
-# Seamless because every blur wraps around the tile edges (-virtual-pixel tile).
+# Builds public/board-texture.png: a seamless 1024px tile of wear (grain, mottling, faint wipe
+# streaks) as dark marks on transparency. Every blur wraps the edges (-virtual-pixel tile).
 set -e
 cd "$(dirname "$0")/.."
 T=$(mktemp -d)

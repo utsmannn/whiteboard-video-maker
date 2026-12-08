@@ -3,8 +3,6 @@
 import { parsePath, reduceInstructions } from "@remotion/paths";
 import { Pt, Rect, boundsOf } from "./geometry";
 
-// ---------------------------------------------------------------------------- matrices
-
 /** [a, b, c, d, e, f] as in SVG: x' = a x + c y + e, y' = b x + d y + f. */
 type Matrix = [number, number, number, number, number, number];
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
@@ -40,8 +38,6 @@ export function parseTransform(s: string | undefined): Matrix {
   }
   return m;
 }
-
-// ---------------------------------------------------------------------------- path data
 
 /** SVG path data to polylines in its own units. Curves are cut into pieces about `step` long. */
 export function flattenPath(d: string, step?: number): Pt[][] {
@@ -111,8 +107,6 @@ export const precisionFor = (polys: Pt[][]) => {
   return Math.max(0, Math.min(6, Math.ceil(-Math.log10(Math.max(Math.hypot(b.w, b.h), 1e-9) / 20000))));
 };
 
-// ---------------------------------------------------------------------------- simplify
-
 function segDist(p: Pt, a: Pt, b: Pt): number {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
@@ -153,8 +147,6 @@ export function simplify(pts: Pt[], tol: number): Pt[] {
   }
   return out;
 }
-
-// ---------------------------------------------------------------------------- SVG files
 
 const SKIP = new Set(["defs", "clipPath", "mask", "symbol", "pattern", "marker", "title", "desc", "style", "metadata", "script", "text", "linearGradient", "radialGradient", "filter"]);
 
@@ -248,12 +240,9 @@ export function svgToPolys(text: string): { polys: Pt[][]; problems: string[]; s
   return { polys, problems, skipped: [...skipped] };
 }
 
-// ---------------------------------------------------------------------------- GeoJSON
-
 /**
- * Outlines and lines of a GeoJSON file (Polygon, MultiPolygon, LineString, MultiLineString),
- * projected flat: x = longitude scaled by the cosine of the middle latitude, y = -latitude.
- * Good for a country or a region; not for the whole globe.
+ * Outlines and lines of a GeoJSON file (Polygon, MultiPolygon, LineString, MultiLineString).
+ * Flat projection (x = lon · cos(middle lat), y = -lat): fine for a country, wrong for the globe.
  */
 export function geojsonToPolys(text: string): { polys: Pt[][]; problems: string[] } {
   let doc: unknown;
@@ -301,8 +290,6 @@ export function geojsonToPolys(text: string): { polys: Pt[][]; problems: string[
   const k = Math.cos((((lo + hi) / 2) * Math.PI) / 180);
   return { polys: valid.map((r) => r.map(([lon, lat]) => [lon * k, -lat] as Pt)), problems };
 }
-
-// ---------------------------------------------------------------------------- placing
 
 export type Placement = {
   x?: number;

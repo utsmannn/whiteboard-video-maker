@@ -1,7 +1,5 @@
-// Converts single-stroke SVG fonts into small JSON files the renderer imports, and
-// writes src/fonts/index.ts listing them. Sources: the fonts bundled with `hersheytext`,
-// plus any single-line SVG font you drop into ./fonts (the file name becomes the font name).
-// Glyph paths are flipped to y-down so the baseline sits at y = 0.
+// Converts single-stroke SVG fonts (hersheytext's, plus any in ./fonts, named by file) into
+// JSON the renderer imports, and writes src/fonts/index.ts. Glyphs are flipped to y-down.
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 
 const SOURCES = ["node_modules/hersheytext/svg_fonts", "fonts"];

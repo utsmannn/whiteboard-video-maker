@@ -1,7 +1,5 @@
-// Compiles a whiteboard scene (what to draw, in order) into a timeline: every stroke
-// with its start and end time, the marker's path between strokes, camera moves,
-// pointer gestures and narration cues. Timing comes from the ink itself (longer
-// strokes take longer) and from the narration, when there is one.
+// Compiles a scene into a timeline: strokes with start and end times, the marker's path,
+// camera moves, pointer gestures and narration cues, timed by stroke length and narration.
 import { strokesTouch, textGap, type Inked } from "./collide";
 import { DEFAULT_FONT, layoutText } from "./font";
 import { Pt, Rect, boundsOf, center, clamp, cumulative, dist, edgePoint, grow, union } from "./geometry";

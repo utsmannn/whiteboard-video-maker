@@ -68,8 +68,6 @@ export type GateOptions = { strict?: boolean; loader?: Loader };
 /** On success, scene is the normalized scene (subtitles read into cues, audio duration filled in). */
 export type GateResult = { report: Report; scene?: Scene; timeline?: Timeline };
 
-// ---------------------------------------------------------------------------- helpers
-
 function editDistance(a: string, b: string): number {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
@@ -141,8 +139,6 @@ function toD(polys: Pt[][], tol: number): string {
   return polysToD(thin, precisionFor(thin));
 }
 
-// ---------------------------------------------------------------------------- the gate
-
 export function gate(input: unknown, opts: GateOptions = {}): GateResult {
   const issues: Issue[] = [];
   const err = (code: string, message: string, extra: Partial<Issue> = {}) => issues.push({ code, severity: "error", message, ...extra });
@@ -178,7 +174,7 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
     return { report, scene: report.ok ? scene : undefined, timeline: report.ok ? timeline : undefined };
   };
 
-  // 1. Shape of the document -------------------------------------------------------
+  // Shape of the document
   if (!isObj(input)) {
     err("scene.not_object", 'The scene must be a JSON object with an "actions" array.', { hint: "Start from `whiteboard example`." });
     return finish();
@@ -330,7 +326,7 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
   checkObject(input.style, STYLE, "style");
   checkObject(input.narration, NARRATION, "narration");
 
-  // 2. Narration files: read subtitles into cues, measure the audio -------------------
+  // Narration files: read subtitles into cues, measure the audio
   const narration: Narration | undefined = isObj(input.narration) ? { ...(input.narration as Narration) } : undefined;
   if (narration && !failed()) {
     const timings = (["clips", "subtitles", "cues"] as const).filter((k) => narration[k] !== undefined);
@@ -428,7 +424,7 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
   }
   if (actions.length > MAX_ACTIONS) err("scene.too_many_actions", `${actions.length} actions; at most ${MAX_ACTIONS}. Split the video.`, { path: "actions" });
 
-  // 3. Every action against its spec -------------------------------------------------
+  // Every action against its spec
   actions.forEach((a, i) => {
     const p = `actions[${i}]`;
     if (!isObj(a)) return err("field.type", `${p} must be an object.`, { path: p, action: i });
@@ -495,7 +491,7 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
   });
   if (failed()) return finish();
 
-  // 4. Names and references, in order ------------------------------------------------
+  // Names and references, in order
   const scene: Scene = {
     ...(input as unknown as Scene),
     ...(narration ? { narration } : {}),
@@ -554,7 +550,7 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
     }
   });
 
-  // 5. Text the font can actually write ----------------------------------------------
+  // Text the font can actually write
   scene.actions.forEach((a, i) => {
     if (a.type !== "write" && a.type !== "annotate") return;
     const p = `actions[${i}].text`;
@@ -595,7 +591,7 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
     pieces.set(i, placed.pieces);
   });
 
-  // 6. Narration: say lines against the real cues --------------------------------------
+  // Narration: say lines against the real cues
   const sayers = scene.actions.map((a, i) => (a.say ? i : -1)).filter((i) => i >= 0);
   for (const i of sayers) {
     const s = scene.actions[i].say!;
@@ -669,7 +665,7 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
     warn("narration.no_lines", "narration.captions is on but there is nothing to show.", { path: "narration.captions", hint: "Add say lines to actions, or narration.subtitles." });
   if (failed()) return finish();
 
-  // 7. Compile, then look at what would actually be on the board -----------------------
+  // Compile, then look at what would actually be on the board
   let tl: Timeline;
   try {
     tl = compile(scene);
@@ -679,7 +675,7 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
   }
   layoutChecks(tl.elements, scene, err, warn);
 
-  // 8. Readability: cap height on screen when written, and in the closing shot -----------
+  // Readability: cap height on screen when written, and in the closing shot
   const finalZoom = tl.cams.length ? tl.cams[tl.cams.length - 1].to.zoom : tl.cam0.zoom;
   for (const e of tl.elements) {
     if (e.kind !== "text" || !e.size) continue;
@@ -698,7 +694,7 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
       });
   }
 
-  // 9. Timing ----------------------------------------------------------------------
+  // Timing
   if (tl.fixedEnd !== undefined) {
     if (tl.fixedEnd < tl.contentEnd)
       err("timing.over_end", `video.end is ${formatTime(tl.fixedEnd)} but the drawing runs until ${formatTime(tl.contentEnd)}.`, {
@@ -747,8 +743,6 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
 
   return finish(scene, tl);
 }
-
-// ---------------------------------------------------------------------------- layout
 
 function describe(e: Element): string {
   const what = e.text ? `${e.type} "${e.text.split("\n")[0].slice(0, 24)}"` : e.kind === "mark" && e.type === "annotate" ? "annotate arrow" : e.type;

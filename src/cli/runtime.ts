@@ -86,7 +86,7 @@ function pruneOldRuntimes(keep: string) {
     for (const name of readdirSync(home()))
       if (name.startsWith("runtime-") && join(home(), name) !== keep) rmSync(join(home(), name), { recursive: true, force: true });
   } catch {
-    // Best effort.
+    // Old runtimes only cost disk space; a failed cleanup is not worth an error.
   }
 }
 
@@ -106,7 +106,7 @@ export async function chrome(log: (s: string) => void): Promise<string> {
   rmSync(tmp, { recursive: true, force: true });
   mkdirSync(tmp, { recursive: true });
   const zip = join(tmp, "chrome.zip");
-  log(`Downloading Chrome headless shell ${CHROME_VERSION} (once, about 90 MB)...`);
+  log(`Downloading Chrome headless shell ${CHROME_VERSION} (once, a 98 MB download)...`);
   let res: Response;
   try {
     res = await fetch(CHROME_URL);

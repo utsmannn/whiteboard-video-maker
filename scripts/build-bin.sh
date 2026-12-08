@@ -1,11 +1,6 @@
 #!/bin/sh
-# Build the single-file `whiteboard` binary (macOS, Apple silicon):
-#   1. bundle the Remotion site (the video components) without source maps
-#   2. add the compositor (remotion, ffmpeg, ffprobe and their dylibs)
-#   3. pack both into build/runtime.tar.gz, embedded into the binary
-#   4. compile src/cli/main.ts with Bun and sign the result
-# The binary unpacks the runtime into ~/.cache/whiteboard on first use and downloads
-# Chrome headless shell there on the first render.
+# Builds dist/whiteboard (macOS, Apple silicon): the Remotion site and compositor go into an
+# embedded build/runtime.tar.gz, which the binary unpacks into ~/.cache/whiteboard on first use.
 set -eu
 cd "$(dirname "$0")/.."
 

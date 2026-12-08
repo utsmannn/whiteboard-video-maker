@@ -1,8 +1,6 @@
 #!/bin/sh
-# Build the binary and publish it as a GitHub release of utsmannn/whiteboard-video-maker.
-#   scripts/release.sh            the version comes from package.json (tag v<version>)
-#   scripts/release.sh --draft    a draft release, not visible to install.sh
-# Assets: whiteboard-<tag>-darwin-arm64.tar.gz, its .sha256, and install.sh.
+# Builds the binary and publishes it as a GitHub release of utsmannn/whiteboard-video-maker.
+# Usage: scripts/release.sh [--draft]   (tag v<package.json version>; drafts are hidden from install.sh)
 set -eu
 cd "$(dirname "$0")/.."
 

@@ -1,7 +1,5 @@
-// whiteboard: turn a scene (JSON) into a whiteboard video, refusing scenes that would come
-// out wrong. Made to be driven by agents: every refusal says what to change, --json gives
-// machine-readable output, and the exit code says what happened.
-//   0 ok · 1 refused by the gate · 2 usage error · 3 runtime error
+// whiteboard CLI: scene JSON in, video out, once the gate passes the scene.
+// Exit codes: 0 ok, 1 refused by the gate, 2 usage error, 3 runtime error.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, resolve } from "node:path";
@@ -27,8 +25,6 @@ type Command = { usage: string; doc: string; flags: FlagSpec; run: (p: Parsed, c
 
 const out = (s: string) => process.stdout.write(s.endsWith("\n") ? s : s + "\n");
 const emit = (ctx: Ctx, obj: unknown, human: () => string) => out(ctx.json ? JSON.stringify(obj, null, 2) : human());
-
-// ---------------------------------------------------------------------------- scenes
 
 type Loaded = { input: unknown; dir: string; label: string; base: string };
 
@@ -159,8 +155,6 @@ const outPath = (flags: Parsed["flags"], fallback: string) => {
   mkdirSync(dirname(p), { recursive: true });
   return p;
 };
-
-// ---------------------------------------------------------------------------- commands
 
 const STRICT = { strict: { value: false, doc: "Treat warnings as errors." } };
 const CAPTIONS = {

@@ -57,9 +57,8 @@ export type TextOptions = {
 export type TextLayout = { strokes: Pt[][]; letters: number[]; bounds: Rect; box: Rect };
 
 /**
- * Lays text out as marker strokes. (x, y) is the anchor of the block's vertical
- * middle; `align` picks which side x sits on. Each letter gets its own small
- * rotation, scale and baseline shift so repeated letters never look stamped.
+ * Lays text out as marker strokes; y is the block's vertical middle, `align` picks the side x is on.
+ * Each letter gets its own small rotation, scale and baseline shift so repeats never look stamped.
  */
 export function layoutText(text: string, o: TextOptions): TextLayout {
   const fontName = o.font ?? DEFAULT_FONT;

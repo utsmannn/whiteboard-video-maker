@@ -1,174 +1,200 @@
 # whiteboard
 
-Video gaya papan tulis dari file scene (JSON): satu kanvas tanpa cut, marker menulis
-goresan per goresan, pointer menunjuk, kamera bergerak sendiri seperti dipegang operator,
-dan narasi bisa tampil sebagai subtitle. Satu binary, dibuat untuk dipakai AI agent:
-scene yang hasilnya bakal jelek ditolak dulu oleh gate, lengkap dengan cara memperbaikinya.
+whiteboard turns a scene file (JSON) into a whiteboard video. Everything happens on one
+canvas with no cuts: a marker draws stroke by stroke, a pointer slides in to tap a drawing,
+the camera pans on its own like a handheld operator, and the narration can run as subtitles.
+
+It is a single binary written for AI agents. Before anything renders, a gate checks the scene
+and refuses the ones that would come out wrong, with the fix spelled out in numbers.
 
 ```sh
 whiteboard example narrated > scene.json
-whiteboard check scene.json        # gate: exit 0 lolos, 1 ditolak
-whiteboard sheet scene.json        # contact sheet untuk dicek
-whiteboard render scene.json       # scene.mp4
+whiteboard check scene.json        # the gate: exit 0 passes, 1 refuses
+whiteboard sheet scene.json        # a contact sheet to review
+whiteboard render scene.json       # writes scene.mp4
 ```
 
-Jalan di macOS Apple silicon. Render pertama mengekstrak renderer ke `~/.cache/whiteboard`
-dan mengunduh Chrome headless shell 149 (sekali, sekitar 90 MB). `check`, `plan`,
-`narration` dan `spec` jalan di mana saja dan tidak butuh Chrome.
+It runs on macOS with Apple silicon. The first render unpacks the renderer into
+`~/.cache/whiteboard` and downloads Chrome headless shell 149 once (a 98 MB download, 193 MB
+unpacked). `check`, `plan`, `narration` and `spec` need neither.
 
-## Instal
+Rendering takes a while: on the Mac mini this was built on, a 38-second video took about
+6 minutes. A contact sheet takes a couple of seconds, so review with `sheet` before you render.
 
-Repo ini private, jadi butuh `gh auth login` (atau `GH_TOKEN` dengan scope `repo`):
+## Install
+
+The repository is private, so the installer needs a logged-in GitHub CLI (`gh auth login`)
+or a `GH_TOKEN` with the `repo` scope:
 
 ```sh
 gh api -H "Accept: application/vnd.github.raw" repos/utsmannn/whiteboard-video-maker/contents/install.sh | sh
 ```
 
-Script itu mengunduh release terbaru (download 37 MB), mencocokkan checksum, memasang binary
-ke `~/.local/bin`, lalu menjalankan `whiteboard setup` (ekstrak renderer + unduh Chrome).
-Jalankan lagi untuk update. Opsi: `| sh -s -- --version v0.1.0`, `--bin-dir DIR`, `--no-setup`.
+The script downloads the latest release (37 MB), verifies its checksum, installs the binary
+into `~/.local/bin` and runs `whiteboard setup`, which unpacks the renderer and downloads Chrome.
+Run it again to update. To pick a version or folder, pass options after `sh -s --`:
+`--version v0.1.0`, `--bin-dir DIR`, `--no-setup`.
 
-Rilis baru: naikkan `version` di `package.json`, commit, lalu `scripts/release.sh`
-(build, kemas, upload ke GitHub Release beserta `.sha256` dan `install.sh`).
+## Commands
 
-## Perintah
-
-| perintah | gunanya |
+| Command | What it does |
 |---|---|
-| `check <scene>` | validasi. Setiap masalah keluar dengan kode, lokasi (`actions[5].y`), dan saran perbaikan dengan angka. |
-| `plan <scene>` | kapan tiap action mulai dan selesai, cue narasi, gerakan kamera |
-| `narration <scene> --format txt\|srt\|vtt\|json` | naskah voice-over dari baris `say`, dengan waktu |
-| `still <scene> --at end\|12.5\|cue:3\|action:7` | render satu frame |
-| `sheet <scene> [--count 9 \| --every 5s \| --times ...]` | grid beberapa momen, berlabel waktu dan action |
-| `render <scene> [-o out.mp4] [--no-sound] [--captions\|--no-captions] [--from t --to t]` | gate lalu render MP4 H.264 |
-| `spec [action]` | format scene lengkap, dari tabel yang sama yang dipakai gate |
+| `check <scene>` | Validates the scene. Every problem comes with a code, a location (`actions[5].y`) and a fix with numbers. |
+| `plan <scene>` | When each action starts and ends, the narration cues and the camera moves. |
+| `narration <scene> --format txt\|srt\|vtt\|json` | The voice-over script from the `say` lines, with timings. |
+| `still <scene> --at end\|12.5\|cue:3\|action:7` | Renders one frame. |
+| `sheet <scene> [--count 9 \| --every 5s \| --times ...]` | A grid of moments, each labelled with its time and action. |
+| `render <scene> [-o out.mp4] [--no-sound] [--captions\|--no-captions] [--from t --to t]` | Runs the gate, then renders an H.264 MP4. |
+| `spec [action]` | The full scene format, printed from the same tables the gate checks against. |
 | `fonts`, `example`, `setup`, `version` | |
 
-Semua perintah menerima `--json` (output mesin di stdout, progress di stderr) dan `-q`.
-Exit code: 0 ok, 1 ditolak gate, 2 salah pemakaian, 3 error runtime. Scene bisa dibaca dari stdin dengan `-`.
+Every command accepts `--json` (machine output on stdout, progress on stderr) and `-q`.
+Exit codes: 0 ok, 1 refused by the gate, 2 usage error, 3 runtime error. Use `-` to read the
+scene from stdin.
 
-## Scene
+## Scenes
 
 ```json
 {
   "narration": { "captions": true },
   "actions": [
     { "type": "write", "id": "title", "text": "Cache", "x": 0, "y": -430, "size": 130, "color": "blue",
-      "say": "Kenapa aplikasi bisa terasa cepat?" },
+      "say": "Why does an app feel fast?" },
     { "type": "underline", "target": "title", "color": "red" },
     { "type": "rect", "id": "db", "x": 620, "y": 40, "w": 450, "h": 190, "color": "green" },
-    { "type": "annotate", "target": "db", "text": "lambat", "side": "bottom" },
+    { "type": "annotate", "target": "db", "text": "slow", "side": "bottom" },
     { "type": "stop", "dur": "1m30s", "freeze": true }
   ]
 }
 ```
 
-Koordinat adalah piksel papan (y ke bawah, batas ±8000). Kamera tidak diatur per langkah:
-ia menyorot gambar pertama, lalu bergeser sendiri saat gambar baru keluar frame.
+Coordinates are board pixels, with y pointing down and a limit of ±8000 each way. You do not
+steer the camera step by step: it frames the first drawing, then pans when new work would
+fall outside the frame.
 
-| action | field utama | keterangan |
+| Action | Main fields | Notes |
 |---|---|---|
-| `write` | `text, x, y, size, align?, font?` | `size` = tinggi huruf kapital |
-| `rect`, `ellipse`, `line` | posisi dan ukuran | |
-| `path` | `d` / `file` / `shape`, `x, y`, `w?, h?` | bentuk bebas: ikon, peta, coretan (lihat "Bentuk bebas dan peta") |
-| `arrow` | `from, to, curve?` | ujung berupa id menempel ke tepi gambarnya |
+| `write` | `text, x, y, size, align?, font?` | `size` is the cap height |
+| `rect`, `ellipse`, `line` | position and size | |
+| `path` | `d` / `file` / `shape`, `x, y`, `w?, h?` | any shape: icons, maps, doodles (see below) |
+| `arrow` | `from, to, curve?` | an end given as an id attaches to that drawing's edge |
 | `underline`, `circle`, `check` | `target` | |
-| `annotate` | `target, text, side?, size?` | label + panah lengkung ke target; sisi dipilih otomatis yang kosong |
-| `pen` | `color?, width?` | ganti marker untuk action berikutnya; tangan keluar frame untuk menukar |
-| `point` | `target, dur?` | pointer teleskopik masuk, mengetuk dua kali, keluar |
-| `camera` | `focus, zoom?, dur?` | hanya untuk shot tertentu, misalnya wide shot penutup |
-| `stop` | `dur, freeze?` | diam selama detik atau menit (`"2m"`, `"1:30"`), maksimal 30 menit; `freeze` menahan kamera mati |
+| `annotate` | `target, text, side?, size?` | a label with a curved arrow to the target; without `side` it takes the emptiest side |
+| `pen` | `color?, width?` | changes the marker for the actions after it; the hand leaves the frame to swap |
+| `point` | `target, dur?` | a telescopic pointer slides in, taps twice and leaves |
+| `camera` | `focus, zoom?, dur?` | for a specific shot only, such as a closing wide shot |
+| `stop` | `dur, freeze?` | holds for seconds or minutes (`"2m"`, `"1:30"`), up to 30 minutes; `freeze` holds the camera dead still |
 
-Field umum: `id`, `color`, `width`, `gap`, `speed`, `at` (jangan mulai sebelum waktu ini;
-bisa `"cue:3"`), `say` (baris narasi). Detailnya: `whiteboard spec`.
+Fields any action can carry: `id`, `color`, `width`, `gap`, `speed`, `at` (start no earlier
+than this time, which may be `"cue:3"`) and `say` (a narration line). `whiteboard spec` has
+every field with its type, range and default.
 
-## Bentuk bebas dan peta
+## Shapes and maps
 
-`path` menggambar bentuk apa saja. Tiap potongan (subpath, pulau, ring) jadi satu goresan; isian warna diabaikan.
+`path` draws any shape. Each piece (subpath, island, ring) becomes one marker stroke, and fills
+are ignored.
 
-- Sumbernya salah satu dari: `d` (SVG path data langsung di JSON), `file` (file `.svg` atau `.geojson`
-  di sebelah scene), atau `shape` (nama di daftar `shapes` di level atas scene, untuk dipakai berulang).
-- Dengan `w` dan/atau `h`, bentuk dipaskan ke kotak itu dengan titik tengah `(x, y)`. Tanpa itu, `(x, y)`
-  adalah posisi titik (0, 0) sumbernya dan `scale` mengalikannya. Bentuk dari file wajib pakai `w` atau `h`.
-- Mengurangi detail: `largest` (ambil N potongan terbesar), `minSize` (buang potongan lebih kecil dari
-  sekian px), `simplify` (haluskan liukan lebih kecil dari sekian px, 3-6 terlihat seperti digambar tangan).
-- `order`: urutan menggambar potongan (`source`, `size`, `x` kiri ke kanan, `y` atas ke bawah).
-- `backdrop: true` menjadikannya alas, seperti peta: pin di garis pantai dan panah rute yang menyeberang
-  boleh menempel tanpa ditolak gate.
-- SVG: path, polygon, polyline, line, rect, circle, ellipse, transform ikut dihitung. Teks, gambar
-  dan `<use>` dilewati (gate memberi warning). GeoJSON: Polygon, MultiPolygon, LineString,
-  MultiLineString, diproyeksikan datar (cocok untuk satu negara atau wilayah).
+The shape comes from one of three places: `d` (SVG path data inline), `file` (an `.svg` or
+`.geojson` next to the scene) or `shape` (a name from the scene's top-level `shapes`, for shapes
+you draw more than once).
+
+With `w` and/or `h`, the shape is fitted into that box, centred on `(x, y)`. Without them,
+`(x, y)` is where the source's origin lands and `scale` multiplies it. Shapes from files must
+set `w` or `h`.
+
+To cut detail, `largest` keeps the N biggest pieces, `minSize` drops pieces smaller than that
+many pixels, and `simplify` smooths out wiggles smaller than that many pixels (3 to 6 looks
+hand-drawn). `order` sets the drawing order: `source`, `size`, `x` (left to right) or `y` (top
+to bottom). `backdrop: true` makes the shape a base layer, like a map, so pins on the coast and
+route arrows across it pass the gate.
+
+From SVG files, the binary reads path, polygon, polyline, line, rect, circle and ellipse, and
+applies transforms. It skips text, images and `<use>` with a warning from the gate. From
+GeoJSON it reads Polygon, MultiPolygon, LineString and MultiLineString, with a flat projection
+that suits a country or a region.
 
 ```json
-{ "type": "path", "file": "peta/indonesia.geojson", "x": 0, "y": 40, "w": 1500,
+{ "type": "path", "file": "maps/indonesia.geojson", "x": 0, "y": 40, "w": 1500,
   "largest": 14, "simplify": 4, "order": "x", "color": "green", "backdrop": true }
 ```
 
-Untuk peta Indonesia, data Natural Earth 1:50m (public domain) dengan `largest: 14, simplify: 4`
-hasilnya pas: pulau besar terbaca, pulau kecil hilang. Tanpa pengurangan (133 pulau) gambarnya
-penuh titik-titik dan butuh 48 detik; gate memberi warning `path.slow`. Contoh siap pakai:
-`whiteboard example peta` (peta disimpan sebagai `shape`, plus pin, label dan rute).
+For Indonesia, Natural Earth's 1:50m data (public domain) with `largest: 14, simplify: 4`
+works well: the main islands read clearly and the small ones drop out. Without any reduction
+(133 islands) the map turns into specks and takes 48 seconds to draw, and the gate warns with
+`path.slow`. `whiteboard example peta` prints a ready scene: the map stored as a `shape`, with
+pins, labels and a route.
 
-## Narasi dan subtitle
+## Narration and subtitles
 
-1. Taruh `say` di action yang dibicarakan. Action itu mulai bersamaan dengan barisnya,
-   dan baris berikutnya menunggu baris ini selesai. Sebelum ada suara, durasi tiap baris
-   ditaksir dari jumlah kata (`narration.wpm`, default 150).
-2. `whiteboard narration scene.json --format json` mengeluarkan daftar baris untuk TTS.
-3. Voice-over, cara termudah: satu klip audio per baris (`voice/1.wav`, `voice/2.wav`, ...)
-   lalu set `"narration": { "clips": "voice" }`. Durasi tiap baris jadi persis panjang klipnya,
-   gambar menunggu suaranya, dan klip di-mix saat render. Tidak bisa melenceng.
-   Alternatif untuk satu file voice-over utuh: `narration.audio` + `narration.subtitles` (SRT/VTT).
-   Baris `say` dicocokkan ke cue secara berurutan; gate menolak kalau suara mendahului gambar lebih dari 2 detik.
-4. `narration.captions: true` menampilkan narasi sebagai subtitle (paling banyak dua baris,
-   cue panjang dipecah). Kamera otomatis menyisakan ruang di bawah untuk subtitle.
-   `--captions` / `--no-captions` menimpa setelan scene untuk satu perintah.
+1. Put `say` on the action it talks about. The action starts with its line, and the next line
+   waits for this one to finish. Until there is real audio, the binary estimates each line's
+   length from its word count (`narration.wpm`, default 150).
+2. `whiteboard narration scene.json --format json` prints the lines for a text-to-speech tool.
+3. For the voice-over, the simplest route is one clip per line (`voice/1.wav`, `voice/2.wav`,
+   ...) with `"narration": { "clips": "voice" }`. Each line then lasts exactly as long as its
+   clip, the drawing waits for the voice, and `render` mixes the clips in, so they cannot drift.
+   For one continuous voice-over file, set `narration.audio` and `narration.subtitles` (SRT or
+   VTT) instead. The gate matches `say` lines to cues in order and refuses the scene when the
+   voice runs more than 2 seconds ahead of the drawing.
+4. `narration.captions: true` shows the narration as subtitles, two lines at most, with long
+   cues split into pages. The camera leaves room for them at the bottom of the frame.
+   `--captions` and `--no-captions` override the scene for one command.
 
-## Gate
+## The gate
 
-Yang ditolak (contoh): field atau action yang salah ketik (dengan "did you mean"), id yang
-dirujuk sebelum digambar, karakter yang tidak ada di font, goresan dua gambar yang bersentuhan,
-teks yang mepet ke kotaknya (dengan ukuran kotak yang cukup), teks yang terlalu kecil di layar,
-`video.end` yang memotong gambar atau narasi, klip suara yang kurang, suara yang mendahului gambar.
-Daftar kode lengkap ada di akhir `whiteboard spec`.
+Some of what it refuses: misspelled fields or actions (with a "did you mean"), ids used before
+they are drawn, characters the font lacks, strokes of two drawings touching, text cramped in its
+box (with a box size that fits), text too small on screen, a `video.end` that cuts off drawing
+or narration, missing voice clips, and a voice that runs ahead of the drawing. The full list of
+codes is at the end of `whiteboard spec`.
 
-## Develop
+## Development
 
 ```sh
 npm install
-npm run studio          # preview Remotion di browser
+npm run studio          # Remotion preview in the browser
 npm run check -- examples/narrated.json
-npm run build:bin       # dist/whiteboard
+npm run build:bin       # builds dist/whiteboard
 ```
 
-`scripts/build-bin.sh` mem-bundle situs Remotion (tanpa source map), menambahkan compositor
-(remotion, ffmpeg, ffprobe), mengemas keduanya ke `build/runtime.tar.gz`, lalu meng-compile
-`src/cli/main.ts` dengan `bun build --compile` dan menandatanganinya ulang (`codesign`, kalau
-tidak macOS mematikan binary-nya). Remotion dikunci di 4.0.519: 4.0.549 dengan Chrome 158 gagal render.
+`scripts/build-bin.sh` bundles the Remotion site without source maps, adds the compositor
+(remotion, ffmpeg, ffprobe), packs both into `build/runtime.tar.gz`, compiles `src/cli/main.ts`
+with `bun build --compile` and re-signs the result with `codesign`, since macOS kills Bun's
+output otherwise. Remotion is pinned to 4.0.519 because 4.0.549 with Chrome 158 fails to render.
 
-Variabel lingkungan: `WHITEBOARD_HOME` (cache, default `~/.cache/whiteboard`),
-`WHITEBOARD_CHROME` (pakai Chrome headless shell yang sudah ada), `WHITEBOARD_RUNTIME`
-(runtime yang sudah diekstrak, untuk develop).
+To release, raise `version` in `package.json`, commit, then run `scripts/release.sh`. It builds
+the binary and uploads it to a GitHub release with its `.sha256` and `install.sh`. With
+`--draft` the release stays hidden from the installer.
 
-### Font
+Environment variables: `WHITEBOARD_HOME` (cache folder, default `~/.cache/whiteboard`),
+`WHITEBOARD_CHROME` (an existing Chrome headless shell) and `WHITEBOARD_RUNTIME` (an unpacked
+runtime, for development).
 
-Marker hanya bisa menelusuri font single-stroke (garis tengah). Ada 18 font dari paket
-`hersheytext` (EMS = SIL OFL, Hershey = public domain); default `EMSTech`.
-`npm run fonts:preview` merender semuanya ke `out/fonts.png`. Font sendiri: taruh SVG font
-single-line di `fonts/` lalu `npm run fonts`.
+### Fonts
 
-### Isi folder
+The marker can only trace single-stroke fonts, which are centre lines rather than outlines. The
+binary ships 18 of them from the `hersheytext` package (EMS fonts under SIL OFL, Hershey fonts
+in the public domain), with `EMSTech` as the default. `npm run fonts:preview` renders all of them
+to `out/fonts.png`. To add your own, put a single-line SVG font in `fonts/` and run `npm run fonts`.
+
+### Layout
 
 ```
-src/cli/            binary: perintah, runtime (ekstrak + Chrome), render + mix suara
-src/engine/spec.ts  format scene sebagai data (dipakai gate dan `whiteboard spec`)
-src/engine/gate.ts  validasi dan pemeriksaan layout, narasi, waktu
-src/engine/timeline.ts  scene -> timeline: goresan, jalur marker, kamera, pointer, suara, cue
-src/engine/runtime.ts   evaluasi per frame: kamera, marker
-src/engine/narration.ts mencocokkan baris say ke cue, memecah subtitle
-src/remotion/       papan, tinta, alat, subtitle, contact sheet
-src/engine/vector.ts    SVG/GeoJSON -> goresan, transform, penyederhanaan, penempatan
-examples/           ai-agent.json, narrated.json, peta.json
-scripts/            build-bin.sh (binary), release.sh (GitHub Release), font tools
-install.sh          pemasang dari GitHub Release
+src/cli/                binary: commands, runtime (unpacking, Chrome), rendering and voice mixing
+src/engine/spec.ts      the scene format as data, used by the gate and `whiteboard spec`
+src/engine/gate.ts      validation, plus layout, narration and timing checks
+src/engine/timeline.ts  scene to timeline: strokes, marker path, camera, pointer, sound, cues
+src/engine/runtime.ts   per-frame evaluation: camera, marker
+src/engine/narration.ts matching say lines to cues, splitting subtitles into pages
+src/engine/vector.ts    SVG and GeoJSON to strokes: transforms, simplification, placement
+src/remotion/           board, ink, tools, subtitles, contact sheet
+examples/               ai-agent.json, narrated.json, peta.json
+scripts/                build-bin.sh (binary), release.sh (GitHub release), font and texture tools
+install.sh              installer for GitHub releases
 ```
+
+## Licenses
+
+[THIRD_PARTY.md](THIRD_PARTY.md) lists what the binary contains or downloads. Remotion has
+its own license: free for individuals and for companies with up to 3 employees, while larger
+companies need a company license.
