@@ -403,7 +403,7 @@ const ACTIONS = {
     fields: {
       from: { t: "target", required: true, doc: "An earlier id, or [x, y]." },
       to: { t: "target", required: true, doc: "An earlier id, or [x, y]." },
-      curve: num(-0.6, 0.6, "Bend as a share of the length. Negative bends to the left of the direction of travel.", { default: 0 }),
+      curve: num(-0.6, 0.6, "Bend as a share of the length; the visible bow is about half of it, so 0.2 bows by a tenth of the length. Negative bends to the left of the direction of travel.", { default: 0 }),
       ...DRAW
     }
   },

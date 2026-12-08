@@ -1,6 +1,6 @@
 # Scene patterns
 
-Four layouts that passed `whiteboard check` (0.2.0) and were reviewed on a contact sheet.
+Five layouts that passed `whiteboard check` (0.2.0) and were reviewed on a contact sheet.
 Copy one, then change the words, positions and narration. Every pattern ends with a wide
 shot, so its last frame shows the whole board, and whiteboard holds that frame for 2.5 s.
 
@@ -8,6 +8,7 @@ shot, so its last frame shows the whole board, and whiteboard holds that frame f
 2. Comparison: two columns and a divider
 3. Cycle: four steps in a loop
 4. Map with pins and a route (Indonesia)
+5. Map tour: zoom from the whole map into each place and back out
 
 ## 1. Checklist
 
@@ -123,3 +124,63 @@ y = y0 - (lat - latMid) * s
 ```
 
 Put one pin at a place you know and check it with `whiteboard still` before adding the rest.
+
+## 5. Map tour
+
+A story that travels across a map. Work from the whole to the parts: the viewer sees the whole
+country before any region, and each region before its points. Every stop has the same four beats:
+
+1. Zoom out: `{"type": "camera", "focus": "all"}`, or a box that holds the last stop and the
+   next one.
+2. While the shot is wide, draw the pin at the next place and the route line from the last one.
+3. Zoom in with a `camera` box that holds the pin, the coast around it and the notes. Put the
+   notes in the sea or on empty board next to the place, close enough to share the shot: notes
+   placed far away leave the map out of the frame while they are explained.
+4. Write a heading and the points, one `write` per point so each carries its own say line.
+
+This scene draws the built-in outline three times larger, which keeps the whole map inside the
+camera's widest shot and leaves room for notes beside each place. With the outline at
+`"x": 0, "y": 0, "scale": 3`, a place at longitude `lon` and latitude `lat` sits at:
+
+```
+x = (lon - 118.09) * 98.31
+y = -(lat + 2.50) * 98.40
+```
+
+Start from `whiteboard example peta > scene.json`, keep its `shapes`, set
+`"narration": {"captions": false}` (or true), and replace the actions with these:
+
+```json
+    {"type": "write", "id": "title", "text": "Indonesia, 1945", "x": 0, "y": -1250, "size": 180, "color": "blue", "say": "In 1945 the fight for independence ran across the whole archipelago."},
+    {"type": "path", "id": "map", "shape": "indonesia", "x": 0, "y": 0, "scale": 3, "color": "green", "backdrop": true},
+    {"type": "camera", "focus": "all", "dur": 1.5},
+    {"type": "pen", "color": "red"},
+    {"type": "path", "id": "medan", "shape": "pin", "x": -1909, "y": -599, "scale": 1.6, "say": "It started in the north, in Medan."},
+    {"type": "camera", "focus": {"x": -1650, "y": -880, "w": 1000, "h": 640}, "dur": 1.6},
+    {"type": "pen", "color": "black"},
+    {"type": "write", "id": "mh", "text": "Medan, Oct 1945", "x": -1980, "y": -1130, "size": 46, "align": "left"},
+    {"type": "underline", "target": "mh"},
+    {"type": "write", "id": "mb0", "text": "- Allied troops land", "x": -1980, "y": -1030, "size": 34, "align": "left", "say": "Allied troops landed to disarm the Japanese."},
+    {"type": "write", "id": "mb1", "text": "- youth groups resist", "x": -1980, "y": -955, "size": 34, "align": "left", "say": "Local youth groups answered with fighting in the streets."},
+    {"type": "camera", "focus": "all", "dur": 1.8},
+    {"type": "pen", "color": "red"},
+    {"type": "path", "id": "jkt", "shape": "pin", "x": -1105, "y": 365, "scale": 1.6},
+    {"type": "arrow", "from": "medan", "to": "jkt", "curve": 0.2, "say": "From there the story moves south, to Jakarta."},
+    {"type": "camera", "focus": {"x": -1050, "y": 575, "w": 1000, "h": 740}, "dur": 1.6},
+    {"type": "pen", "color": "black"},
+    {"type": "write", "id": "jh", "text": "Jakarta, Aug 1945", "x": -1400, "y": 700, "size": 46, "align": "left"},
+    {"type": "underline", "target": "jh"},
+    {"type": "write", "id": "jb0", "text": "- 17 Aug: Proclamation", "x": -1400, "y": 800, "size": 34, "align": "left", "say": "On the seventeenth of August, Sukarno and Hatta read the Proclamation."},
+    {"type": "write", "id": "jb1", "text": "- Republic declared", "x": -1400, "y": 875, "size": 34, "align": "left", "say": "The Republic of Indonesia was born."},
+    {"type": "camera", "focus": "all", "dur": 2}
+```
+
+- Make each close-up box hold the whole pin. The tip is the pin's `(x, y)` and its head rises
+  about 120 px above it at scale 1.6, so a box drawn around the tip alone cuts the pin off.
+- Pins at scale 1.6 stay visible in the wide shot; at scale 1 they shrink to a dot.
+- Every note gets `text.small_in_final_shot`, because the video ends on the overview. That
+  warning is expected here.
+- At this size the outline takes about 25 seconds to draw. Put a say line on it, or draw the
+  islands as separate shapes with a line each.
+- The built-in outline is coarse in close-up (Java has 26 points). For a tour that zooms into a
+  single island, a Natural Earth 1:10m GeoJSON gives a smoother coast.

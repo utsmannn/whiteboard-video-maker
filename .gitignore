@@ -6,3 +6,4 @@ out/
 *.log
 skills/*-workspace/
 .env
+agent-try/

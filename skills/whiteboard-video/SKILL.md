@@ -23,6 +23,13 @@ rest of this skill writes `whiteboard` for short. `check`, `plan`, `narration`, 
 and `example` need nothing else. Without Node.js, ask the user to install it from
 https://nodejs.org; do not install it yourself.
 
+A shell does not split a command kept in a variable (`W="node ..."; $W check` fails in zsh), so
+write the command out each time, or make a wrapper in the working folder and call `./wb`:
+
+```sh
+printf '#!/bin/sh\nexec node "%s" "$@"\n' "<skill folder>/scripts/whiteboard.mjs" > wb && chmod +x wb
+```
+
 Rendering (`still`, `sheet` and `render`) also needs Remotion and the Chrome headless shell that
 Remotion downloads. Run `whiteboard version` (add `--json` for fields). It changes nothing and
 reports the Remotion it would use and whether rendering is ready. It uses a Remotion already on
@@ -51,7 +58,9 @@ guessing field names.
 ## Workflow
 
 1. Plan the video: the spoken lines (or a list of beats) and a rough layout. See "Designing
-   the board". If the user wants a voice-over, settle the voice service and its API key first
+   the board", and for a story that moves across a map, the map tour in
+   `references/patterns.md`. Agree on the length with the user before building anything long:
+   rendering takes about ten times the video's length. If the user wants a voice-over, settle the voice service and its API key first
    (see "Voice-over"), so they can sort out a key while you work.
 2. Write `scene.json` in a folder of its own, since the video and any voice clips go next to
    it. To start from something that works, use `whiteboard example narrated` (a narrated
@@ -59,9 +68,10 @@ guessing field names.
    `references/patterns.md`.
 3. Run `whiteboard check scene.json` until it exits 0. Apply each fix as written: when the
    hint says `w 200 → 629`, use 629. Some overlap hints only name the two drawings; then move
-   one of them clear by the size of the overlap plus about 50 px. Warnings do not block a render, but read them, because
-   `text.long_line` and `text.small_in_final_shot` usually point at something a viewer will
-   notice.
+   one of them clear by the size of the overlap plus about 50 px. Warnings do not block a
+   render, but read them, because `text.long_line` and `text.small_in_final_shot` usually point
+   at something a viewer will notice. When the video ends on an overview, such as a whole map,
+   `text.small_in_final_shot` on every note is expected.
 4. Run `whiteboard sheet scene.json` and look at the image it writes (`scene-sheet.png`).
    The gate checks geometry, not meaning, so this is where you catch a confusing order, a
    lopsided board, a label on the wrong thing, or a last frame that cuts drawings off.
@@ -80,6 +90,11 @@ machine-readable output; refusals then come as objects with `code`, `message`, `
 ## Designing the board
 
 The gate cannot judge whether a video explains anything. These habits make the difference.
+
+Work from the whole to the parts. Draw the big picture first (the whole map, the core idea,
+the full process), then break it into regions or branches, then their points. A viewer who has
+seen the whole knows where each part belongs, and the camera can move from the overview into
+each part and back out.
 
 Plan what will be said before placing anything. Break the topic into short ideas and give each
 idea one drawing: a word, a box, an arrow, an icon. When the video has a voice-over or
@@ -103,19 +118,37 @@ Budget the length before you write the scene:
 Lay the board out the way people read a page, left to right and top to bottom, so the camera
 moves forward instead of back and forth. At the default work zoom (1.35) a 1920x1080 frame
 shows about 1420 x 800 board px. The camera pans to new work by itself, so the board can be
-larger than one frame, but keep things the viewer should compare within one frame. A `camera`
-action holds its shot only until the next drawing, when the automatic camera takes over again.
-Its `focus` box `{x, y, w, h}` is centred on (x, y), like `rect`.
+larger than one frame, but keep things the viewer should compare within one frame.
+
+The automatic camera moves only when a new drawing would land outside the frame or at its edge,
+so it never zooms in on small work that is already in view. To go close, use a `camera` action;
+its shot holds while the drawings after it land inside it. `focus` takes `"all"`, a list of
+earlier ids framed together, or a box `{x, y, w, h}` centred on (x, y), like `rect`. Make the
+box hold everything that should show, such as a pin's head and not only its tip.
+
+The camera zooms out to 0.3 at most, where a frame covers 6400 x 3600 board px; with the default
+padding, a shot fits a box up to about 4800 px wide. On a wider board `focus: "all"` cuts the
+edges off without a warning, so size a map for its widest shot before laying out the rest.
 
 Handwriting is wide. In the default font a lowercase letter takes about 0.8 × `size` px and a
 capital about 1 × `size`, plus about 22 px of clearance on each side inside a box: a 50 px
 label of 10 lowercase letters needs a box about 450 px wide. Leave 80 to 150 px between
 neighbouring drawings, because strokes of two drawings may not touch.
 
-Sizes are cap heights in board px: titles 120 to 160, labels 40 to 60, notes 30 to 40. Keep
+Sizes are cap heights in board px: titles 120 to 160, labels 40 to 60, notes 30 to 40. The
+gate measures text on screen at the moment it is written: size times zoom must reach 22 px in
+a 1080p video. At the default work zoom any size from 18 passes, but a label written during a
+wide shot at zoom 0.4 needs size 55. Keep
 lines under 40 characters (24 in an `annotate`) and a `write` under 8 lines, since a board is
 read at a glance. The handwriting blurs a few characters (1 and l, rn and m, 0 and O), so keep
 them out of short codes and passwords, and read every word back on the sheet.
+
+The fonts have no bullet character (•), so start list items with "- ". A list can be one
+`write` with `\n` between its lines. When each item has its own say line, give each its own
+`write`, at least 2 x size apart from one `y` to the next.
+
+Leave at least 110 px between boxes that an arrow joins. Closer than about 70 px, the arrow is
+drawn backwards as a bare "<", and the gate does not catch it.
 
 Captions show at most two lines of about 40 characters each. Keep a say line under about 80
 characters and split a longer thought across the actions it talks about, or the subtitle
@@ -140,7 +173,9 @@ enough; add a `stop` only for a longer one.
 
 For icons and maps, `path` draws any outline: SVG path data (`d`), an `.svg` or `.geojson`
 file (`file`, with `w` or `h`), or a named entry in the scene's top-level `shapes`. Give a map
-`"backdrop": true` so that pins and routes may sit on it. For Indonesia,
+`"backdrop": true` so that pins and routes may sit on it. Path data written into the scene
+(`d` or `shapes`) is capped at 20000 characters: split a long outline into several shapes at
+its `M` commands, or save it as an `.svg` file and use `file`, which has no cap. For Indonesia,
 `whiteboard example peta` holds a simplified outline of the 17 biggest islands (Bali
 included; Lombok and smaller islands are left out) and a pin shape, and
 `references/patterns.md` shows how to turn longitude and latitude into board coordinates.
@@ -212,8 +247,8 @@ drawing.
 
 ## Rendering
 
-A render runs at roughly a tenth of real time: a 36-second video took about 6 minutes on an
-Apple-silicon Mac mini. So:
+A render runs at roughly a tenth of real time: on an Apple-silicon Mac mini, a 36-second video
+took about 6 minutes and an 11-minute one over two hours. So:
 
 - Get the scene right with `check`, `sheet` and `still` first, since those take seconds.
 - Run the render in the background if your environment allows it, and wait for it rather than
