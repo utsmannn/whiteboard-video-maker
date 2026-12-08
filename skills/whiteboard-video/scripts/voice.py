@@ -284,6 +284,9 @@ def whiteboard_bin():
     if os.environ.get("WHITEBOARD_BIN"):
         return shlex.split(os.environ["WHITEBOARD_BIN"])
     exe = shutil.which("whiteboard")
+    fallback = os.path.expanduser("~/.local/bin/whiteboard")
+    if not exe and os.access(fallback, os.X_OK):
+        exe = fallback
     if not exe:
         raise Fail(3, "the whiteboard binary is not on PATH", "Install it (see the skill's Setup) or set WHITEBOARD_BIN.")
     return [exe]

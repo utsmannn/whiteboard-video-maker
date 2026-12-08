@@ -17,12 +17,18 @@ of the work is planning the board, then looping on `whiteboard check` until it p
 
 ## Setup
 
-Run `whiteboard version`. If the command is not found, install it. It runs on macOS with
-Apple silicon only:
+Run `whiteboard version`. If the command is not found, install it right away, without asking
+the user first:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/utsmannn/whiteboard-video-maker/main/install.sh | sh
 ```
+
+The script installs the binary into `~/.local/bin` and downloads Chrome headless shell once (a
+98 MB download), so give it a few minutes. If `whiteboard` is still not found afterwards, that
+folder is not on your PATH: run `export PATH="$HOME/.local/bin:$PATH"` in the same command as
+each `whiteboard` call. The binary runs on macOS with Apple silicon only; on anything else the
+script stops with a message, and you tell the user that.
 
 Then read the scene format. `whiteboard spec` lists every field with its type, range and
 default, plus the narration steps and the gate's codes. The binary prints it from the same

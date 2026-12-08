@@ -23,15 +23,23 @@ Rendering takes a while: on the Mac mini this was built on, a 38-second video to
 
 ## Install
 
+The agent skill, for Claude Code, Codex and other coding agents:
+
+```sh
+npx skills add utsmannn/whiteboard-video-maker
+```
+
+The skill installs the `whiteboard` binary by itself the first time it is missing. To install or
+update the binary yourself:
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/utsmannn/whiteboard-video-maker/main/install.sh | sh
 ```
 
 The script downloads the latest release (37 MB), verifies its checksum, installs the binary
 into `~/.local/bin` and runs `whiteboard setup`, which unpacks the renderer and downloads Chrome.
-From v0.1.1 on it also installs the agent skill into `~/.claude/skills/whiteboard-video`.
 Run it again to update. To pick a version or folder, pass options after `sh -s --`:
-`--version v0.1.0`, `--bin-dir DIR`, `--no-setup`, `--skill-dir DIR`, `--no-skill`.
+`--version v0.1.1`, `--bin-dir DIR`, `--no-setup`.
 
 ## Agent skill
 

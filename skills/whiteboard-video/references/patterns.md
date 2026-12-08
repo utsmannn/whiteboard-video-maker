@@ -1,6 +1,6 @@
 # Scene patterns
 
-Four layouts that passed `whiteboard check` (v0.1.0) and were reviewed on a contact sheet.
+Four layouts that passed `whiteboard check` (v0.1.1) and were reviewed on a contact sheet.
 Copy one, then change the words, positions and narration. Every pattern ends with a wide
 shot, so its last frame shows the whole board, and the binary holds that frame for 2.5 s.
 

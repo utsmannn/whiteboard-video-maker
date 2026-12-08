@@ -1,6 +1,6 @@
 #!/bin/sh
-# Installs or updates `whiteboard` from the GitHub releases of utsmannn/whiteboard-video-maker
-# with its agent skill, then runs `whiteboard setup`. Options: --help.
+# Installs or updates `whiteboard` from the GitHub releases of utsmannn/whiteboard-video-maker,
+# then runs `whiteboard setup`. Options: --help.
 #   curl -fsSL https://raw.githubusercontent.com/utsmannn/whiteboard-video-maker/main/install.sh | sh
 set -eu
 
@@ -8,9 +8,6 @@ REPO="utsmannn/whiteboard-video-maker"
 URL="https://github.com/$REPO"
 VERSION="${WHITEBOARD_VERSION:-latest}"
 BIN_DIR="${WHITEBOARD_BIN_DIR:-$HOME/.local/bin}"
-SKILL_DIR="${WHITEBOARD_SKILL_DIR:-$HOME/.claude/skills}"
-SKILL=1
-[ "${WHITEBOARD_NO_SKILL:-}" = "1" ] && SKILL=0
 SETUP=1
 [ "${WHITEBOARD_NO_SETUP:-}" = "1" ] && SETUP=0
 
@@ -29,8 +26,6 @@ When piped into sh, pass options after `sh -s --`.
   --version TAG    a release tag, e.g. v0.1.0 (default: the latest)        env WHITEBOARD_VERSION
   --bin-dir DIR    where the binary goes (default: ~/.local/bin)           env WHITEBOARD_BIN_DIR
   --no-setup       skip unpacking the renderer and downloading Chrome      env WHITEBOARD_NO_SETUP=1
-  --skill-dir DIR  where the agent skill goes (default: ~/.claude/skills)  env WHITEBOARD_SKILL_DIR
-  --no-skill       do not install the agent skill                          env WHITEBOARD_NO_SKILL=1
 EOF
 }
 
@@ -41,11 +36,8 @@ while [ $# -gt 0 ]; do
     --bin-dir) [ $# -ge 2 ] || die "--bin-dir needs a folder"; BIN_DIR="$2"; shift 2 ;;
     --bin-dir=*) BIN_DIR="${1#*=}"; shift ;;
     --no-setup) SETUP=0; shift ;;
-    --skill-dir) [ $# -ge 2 ] || die "--skill-dir needs a folder"; SKILL_DIR="$2"; shift 2 ;;
-    --skill-dir=*) SKILL_DIR="${1#*=}"; shift ;;
-    --no-skill) SKILL=0; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) die "unknown option $1" "Options: --version TAG, --bin-dir DIR, --no-setup, --skill-dir DIR, --no-skill." ;;
+    *) die "unknown option $1" "Options: --version TAG, --bin-dir DIR, --no-setup." ;;
   esac
 done
 
@@ -89,14 +81,6 @@ xattr -d com.apple.quarantine "$BIN_DIR/whiteboard" 2>/dev/null || true
 if [ -n "$PREVIOUS" ]; then say "  replaced $PREVIOUS"; fi
 say "  $("$BIN_DIR/whiteboard" version)"
 
-# Releases before v0.1.1 carry no skill.
-if [ "$SKILL" = 1 ] && [ -f "$TMP/skills/whiteboard-video/SKILL.md" ]; then
-  step "Installing the agent skill into $SKILL_DIR/whiteboard-video"
-  mkdir -p "$SKILL_DIR"
-  rm -rf "$SKILL_DIR/whiteboard-video"
-  cp -R "$TMP/skills/whiteboard-video" "$SKILL_DIR/whiteboard-video"
-fi
-
 if [ "$SETUP" = 1 ]; then
   step "Preparing the renderer (Chrome headless shell is a 98 MB download, once)"
   "$BIN_DIR/whiteboard" setup
@@ -121,3 +105,4 @@ esac
 say ""
 say "Done. Try:"
 say "  whiteboard example narrated > scene.json && whiteboard check scene.json && whiteboard sheet scene.json"
+say "The agent skill: npx skills add $REPO"

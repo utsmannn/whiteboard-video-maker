@@ -23,10 +23,7 @@ STAGE=dist/release
 ASSET="whiteboard-$TAG-darwin-arm64.tar.gz"
 rm -rf "$STAGE" && mkdir -p "$STAGE/pkg"
 cp dist/whiteboard THIRD_PARTY.md "$STAGE/pkg/"
-mkdir -p "$STAGE/pkg/skills/whiteboard-video"
-cp -R skills/whiteboard-video/SKILL.md skills/whiteboard-video/references skills/whiteboard-video/scripts "$STAGE/pkg/skills/whiteboard-video/"
-find "$STAGE/pkg/skills" \( -name __pycache__ -o -name .DS_Store \) -prune -exec rm -rf {} +
-COPYFILE_DISABLE=1 tar -czf "$STAGE/$ASSET" -C "$STAGE/pkg" whiteboard THIRD_PARTY.md skills
+COPYFILE_DISABLE=1 tar -czf "$STAGE/$ASSET" -C "$STAGE/pkg" whiteboard THIRD_PARTY.md
 (cd "$STAGE" && shasum -a 256 "$ASSET" > "$ASSET.sha256")
 cp install.sh "$STAGE/"
 
@@ -38,6 +35,8 @@ curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sh
 \`\`\`
 
 A specific version: \`... | sh -s -- --version $TAG\`
+
+The agent skill, which installs the binary by itself when it is missing: \`npx skills add $REPO\`
 EOF
 )
 
