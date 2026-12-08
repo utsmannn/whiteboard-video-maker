@@ -359,7 +359,7 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
         const secs = opts.loader.audioSeconds(narration.audio);
         if (secs === undefined)
           err("narration.file_missing", `narration.audio: "${narration.audio}" does not exist.`, { path: "narration.audio", hint: "Paths are relative to the scene file." });
-        else if (Number.isNaN(secs)) err("narration.file_type", `narration.audio: "${narration.audio}" is not audio the binary can read.`, { path: "narration.audio" });
+        else if (Number.isNaN(secs)) err("narration.file_type", `narration.audio: "${narration.audio}" is not audio the binary can read.`, { path: "narration.audio", hint: "Convert it to 16-bit PCM WAV, e.g. ffmpeg -i in.m4a -c:a pcm_s16le out.wav." });
         else if (narration.duration === undefined) narration.duration = +secs.toFixed(3);
       }
     }
@@ -624,7 +624,7 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
           for (let k = 1; k <= sayers.length; k++) {
             const name = byLine.get(k)!;
             const secs = opts.loader.audioSeconds(clipPath(n.clips, name));
-            if (secs === undefined || Number.isNaN(secs)) err("narration.file_type", `narration.clips: ${name} is not audio the binary can read.`, { path: "narration.clips" });
+            if (secs === undefined || Number.isNaN(secs)) err("narration.file_type", `narration.clips: ${name} is not audio the binary can read.`, { path: "narration.clips", hint: "Convert it to 16-bit PCM WAV, e.g. ffmpeg -i in.m4a -c:a pcm_s16le out.wav." });
             else durations.push(+secs.toFixed(3));
           }
           if (durations.length === sayers.length) n.lineDurations = durations;

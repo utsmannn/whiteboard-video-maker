@@ -380,7 +380,9 @@ export function compile(scene: Scene, opt: CompileOptions = {}): Timeline {
     }
 
     if (a.type === "camera") {
-      const r = a.focus === "all" ? union(...drawn) : Array.isArray(a.focus) ? union(...a.focus.map(rectOf)) : a.focus;
+      // A focus box is centred on (x, y), like rect.
+      const box = (f: Rect): Rect => ({ x: f.x - f.w / 2, y: f.y - f.h / 2, w: f.w, h: f.h });
+      const r = a.focus === "all" ? union(...drawn) : Array.isArray(a.focus) ? union(...a.focus.map(rectOf)) : box(a.focus);
       const target = fit(r, a.pad ?? 0.12, a.focus === "all" ? 2 : workZoom, a.zoom);
       if (!camSet) {
         cam = target;

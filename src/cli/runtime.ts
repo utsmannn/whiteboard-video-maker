@@ -46,6 +46,10 @@ export async function runtime(): Promise<Runtime> {
   else {
     dir = join(home(), `runtime-${buildId()}`);
     if (!existsSync(join(dir, ".complete"))) await unpack(dir);
+    try {
+      writeFileSync(join(dir, ".last-used"), "");
+    } catch {}
+    pruneOldRuntimes(dir);
   }
   const rt = { site: join(dir, "site"), binaries: join(dir, "compositor"), ffmpeg: join(dir, "compositor", "ffmpeg"), ffprobe: join(dir, "compositor", "ffprobe") };
   for (const p of [join(rt.site, "index.html"), rt.ffmpeg, rt.ffprobe])
@@ -78,13 +82,20 @@ async function unpack(dir: string) {
     rmSync(tmp, { recursive: true, force: true });
     if (!existsSync(join(dir, ".complete"))) throw new RuntimeError(`could not install the runtime into ${dir}`);
   }
-  pruneOldRuntimes(dir);
 }
+
+// A runtime used within the last day may belong to a render still running in another process.
+const PRUNE_AFTER_MS = 24 * 3600 * 1000;
 
 function pruneOldRuntimes(keep: string) {
   try {
-    for (const name of readdirSync(home()))
-      if (name.startsWith("runtime-") && join(home(), name) !== keep) rmSync(join(home(), name), { recursive: true, force: true });
+    for (const name of readdirSync(home())) {
+      const dir = join(home(), name);
+      if (!name.startsWith("runtime-") || dir === keep) continue;
+      const marker = join(dir, ".last-used");
+      const used = statSync(existsSync(marker) ? marker : dir).mtimeMs;
+      if (Date.now() - used > PRUNE_AFTER_MS) rmSync(dir, { recursive: true, force: true });
+    }
   } catch {
     // Old runtimes only cost disk space; a failed cleanup is not worth an error.
   }

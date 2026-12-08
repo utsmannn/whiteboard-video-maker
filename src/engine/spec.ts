@@ -202,7 +202,7 @@ export const ACTIONS: Record<string, ActionSpec> = {
   camera: {
     doc: "Ask for a shot. Usually unnecessary: the camera frames new work by itself. Use it for a closing wide shot or a dramatic push-in. A leading camera action sets the opening framing.",
     fields: {
-      focus: { t: "focus", required: true, doc: '"all", a list of earlier ids, or {x, y, w, h}.' },
+      focus: { t: "focus", required: true, doc: '"all", a list of earlier ids, or a box {x, y, w, h} centred on (x, y), like rect.' },
       zoom: num(0.3, 3, "Force this zoom instead of fitting the focus."),
       dur: num(0.3, 8, "Seconds the move takes. Default: from the distance."),
       pad: num(0, 0.4, "Margin around the focus as a share of the frame.", { default: 0.12 }),
