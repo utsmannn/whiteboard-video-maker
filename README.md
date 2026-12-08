@@ -29,8 +29,9 @@ The agent skill, for Claude Code, Codex and other coding agents:
 npx skills add utsmannn/whiteboard-video-maker
 ```
 
-The skill installs the `whiteboard` binary by itself the first time it is missing. To install or
-update the binary yourself:
+When the `whiteboard` binary is missing, the skill asks before installing it, then downloads
+the release pinned in `scripts/install-whiteboard.sh` and checks it against the SHA-256 written
+there. To install or update the binary yourself:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/utsmannn/whiteboard-video-maker/main/install.sh | sh
@@ -52,8 +53,9 @@ map with pins). The test prompts used to check the skill live outside it, in
 The voice-over comes from ElevenLabs or Google Gemini, with the user's own API key.
 `scripts/voice.py` (Python 3, no packages) makes one clip per say line and speaks only the
 changed lines on later runs. It reads the key from `ELEVENLABS_API_KEY` or `GEMINI_API_KEY`, in
-the environment or in a `.env` file, and the skill asks the user which service to use and how
-to provide a missing key.
+the environment or in a `.env` file in the working or scene folder, and never prints it. The
+skill asks the user which service to use, and to store a missing key there themselves rather
+than paste it in the chat.
 
 ## Commands
 

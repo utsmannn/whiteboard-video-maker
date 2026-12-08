@@ -43,3 +43,14 @@ EOF
 gh release create "$TAG" --repo "$REPO" --target "$(git rev-parse HEAD)" --title "whiteboard $TAG" --notes "$NOTES" $DRAFT \
   "$STAGE/$ASSET" "$STAGE/$ASSET.sha256" "$STAGE/install.sh"
 echo "✓ released $TAG ($(du -h "$STAGE/$ASSET" | cut -f1) download)"
+
+# The skill installs only the release and checksum pinned in its installer.
+if [ -z "$DRAFT" ]; then
+  PIN=skills/whiteboard-video/scripts/install-whiteboard.sh
+  SHA=$(cut -d ' ' -f 1 "$STAGE/$ASSET.sha256")
+  sed -i '' -e "s/^VERSION=.*/VERSION=\"$TAG\"/" -e "s/^SHA256=.*/SHA256=\"$SHA\"/" "$PIN"
+  git add "$PIN"
+  git commit --quiet -m "Pin the skill's installer to $TAG"
+  git push --quiet origin HEAD
+  echo "✓ pinned $PIN to $TAG"
+fi

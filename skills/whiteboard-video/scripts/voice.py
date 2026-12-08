@@ -10,9 +10,9 @@
       re-speaks only the lines whose text changed, or every line when the voice settings changed.
 
 Keys come from the environment (ELEVENLABS_API_KEY or XI_API_KEY; GEMINI_API_KEY or GOOGLE_API_KEY)
-or from a .env file in the scene's folder, the current folder, or a parent of either up to the
-home folder. ELEVENLABS_BASE_URL and GEMINI_BASE_URL point at another server, such as
-ElevenLabs' EU residency API.
+or from a .env file in the scene's folder or the current folder. Only those variables are read,
+and only to send them to the service they belong to. The services receive the say lines and
+nothing else.
 
 Exit codes: 0 ok, 1 the service refused the request, 2 usage, 3 network or runtime problem, 4 no key.
 Python 3.8 or newer, standard library only.
@@ -22,7 +22,6 @@ import base64
 import json
 import os
 import re
-import shlex
 import shutil
 import struct
 import subprocess
@@ -36,13 +35,11 @@ import wave
 PROVIDERS = {
     "elevenlabs": {
         "env": ["ELEVENLABS_API_KEY", "XI_API_KEY"],
-        "base_env": "ELEVENLABS_BASE_URL",
         "base": "https://api.elevenlabs.io",
         "keys_page": "https://elevenlabs.io/app/settings/api-keys",
     },
     "gemini": {
         "env": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
-        "base_env": "GEMINI_BASE_URL",
         "base": "https://generativelanguage.googleapis.com",
         "keys_page": "https://aistudio.google.com/apikey",
     },
@@ -62,21 +59,11 @@ class Fail(Exception):
 
 
 def env_dirs(scene_dir):
-    """The scene's folder, the current folder, then their parents up to the home folder."""
-    home = os.path.realpath(os.path.expanduser("~"))
-    seen, out = set(), []
-    for start in [scene_dir, os.getcwd()]:
-        if not start:
-            continue
-        d = os.path.realpath(start)
-        for _ in range(12):
-            if d not in seen:
-                seen.add(d)
-                out.append(d)
-            parent = os.path.dirname(d)
-            if d == home or parent == d:
-                break
-            d = parent
+    """The scene's folder and the current folder, never their parents."""
+    out = []
+    for d in [scene_dir, os.getcwd()]:
+        if d and os.path.realpath(d) not in out:
+            out.append(os.path.realpath(d))
     return out
 
 
@@ -126,7 +113,7 @@ def need_key(provider, scene_dir):
         return key
     p = PROVIDERS[provider]
     raise Fail(4, "no %s API key found (looked for %s in the environment and in .env files)" % (provider, " or ".join(p["env"])),
-               "Ask the user to add %s=... to a .env file in the project folder, or to paste it in the chat. Keys: %s" % (p["env"][0], p["keys_page"]))
+               "Ask the user to add %s=... to a .env file in this folder themselves. Keys: %s" % (p["env"][0], p["keys_page"]))
 
 
 
@@ -174,8 +161,7 @@ def http(method, url, headers, key, body=None, tries=3):
 
 
 def base_url(provider):
-    p = PROVIDERS[provider]
-    return os.environ.get(p["base_env"], p["base"]).rstrip("/")
+    return PROVIDERS[provider]["base"]
 
 
 
@@ -281,14 +267,12 @@ SPEAK = {"elevenlabs": speak_elevenlabs, "gemini": speak_gemini}
 
 
 def whiteboard_bin():
-    if os.environ.get("WHITEBOARD_BIN"):
-        return shlex.split(os.environ["WHITEBOARD_BIN"])
     exe = shutil.which("whiteboard")
     fallback = os.path.expanduser("~/.local/bin/whiteboard")
     if not exe and os.access(fallback, os.X_OK):
         exe = fallback
     if not exe:
-        raise Fail(3, "the whiteboard binary is not on PATH", "Install it (see the skill's Setup) or set WHITEBOARD_BIN.")
+        raise Fail(3, "the whiteboard binary is not on PATH", "Install it as the skill's Setup describes.")
     return [exe]
 
 
@@ -332,7 +316,7 @@ def cmd_key(args):
             print("%-10s  found: %s" % (provider, where))
         else:
             p = PROVIDERS[provider]
-            print("%-10s  not found (%s, in the environment or a .env file); keys: %s" % (provider, " or ".join(p["env"]), p["keys_page"]))
+            print("%-10s  not found (%s, in the environment or a .env file here); keys: %s" % (provider, " or ".join(p["env"]), p["keys_page"]))
     return 0 if found_any else 4
 
 

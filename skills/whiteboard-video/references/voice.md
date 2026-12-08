@@ -1,8 +1,9 @@
 # Voice-over requests by hand
 
 `scripts/voice.py` covers both services. Use these requests when Python is missing, or to try
-something the script does not offer. Keep the key in a header and read it from the environment
-(`set -a; . ./.env; set +a` loads a `.env`), so it never appears in a command, a URL or a log.
+something the script does not offer. Keep the key in a header and read it from the environment,
+so it never appears in a command, a URL or a log. To take one variable from a `.env` without
+running the file: `export GEMINI_API_KEY="$(grep -m1 '^GEMINI_API_KEY=' .env | cut -d= -f2-)"`.
 
 Get the lines with `whiteboard narration scene.json --format json` and speak each `text` as it
 is, into `voice/<n>.wav` or `voice/<n>.mp3`, where `<n>` is the line's `n`.
