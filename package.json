@@ -1,0 +1,28 @@
+{
+  "name": "whiteboard-video",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/remotion/index.ts",
+    "fonts": "node scripts/build-fonts.mjs",
+    "fonts:preview": "remotion still src/remotion/index.ts Fonts out/fonts.png",
+    "texture": "sh scripts/make-board-texture.sh",
+    "check": "bun src/cli/main.ts check",
+    "build:bin": "sh scripts/build-bin.sh"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.519",
+    "@remotion/cli": "4.0.519",
+    "@remotion/paths": "4.0.519",
+    "@remotion/renderer": "4.0.519",
+    "hersheytext": "^2.0.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "remotion": "4.0.519"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "typescript": "^7.0.2"
+  }
+}

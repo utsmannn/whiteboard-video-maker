@@ -1,0 +1,27 @@
+{
+  "title": "AI Agent, kerjanya gimana?",
+  "video": { "width": 1920, "height": 1080, "fps": 30 },
+  "style": {"font":"EMSTech","messiness":0.8,"wear":0.6},
+  "actions": [
+    {"type":"write","id":"title","text":"AI Agent","x":0,"y":-500,"size":140,"color":"blue"},
+    {"type":"underline","target":"title","color":"red","twice":true},
+    {"type":"write","id":"sub","text":"kerjanya gimana sih?","x":0,"y":-320,"size":48,"gap":0.8},
+    {"type":"rect","id":"llmBox","x":-560,"y":40,"w":400,"h":280,"color":"blue"},
+    {"type":"write","id":"llm","text":"LLM","x":-560,"y":-22,"size":105,"color":"blue"},
+    {"type":"write","text":"otaknya","x":-560,"y":115,"size":44,"gap":0.6},
+    {"type":"rect","id":"toolsBox","x":560,"y":40,"w":420,"h":280,"color":"green"},
+    {"type":"write","id":"tools","text":"Tools","x":560,"y":40,"size":95,"color":"green"},
+    {"type":"write","id":"list","text":"- cari di web\n- baca & tulis file\n- jalanin kode","x":390,"y":320,"size":40,"align":"left","gap":0.6},
+    {"type":"arrow","from":"llmBox","to":"toolsBox","curve":-0.2},
+    {"type":"write","text":"panggil tool","x":0,"y":-200,"size":44},
+    {"type":"arrow","from":"toolsBox","to":"llmBox","curve":-0.2},
+    {"type":"write","text":"hasilnya","x":0,"y":250,"size":44,"gap":0.6},
+    {"type":"point","target":"llm","dur":1.8},
+    {"type":"point","target":"tools","dur":1.6},
+    {"type":"write","text":"diulang terus sampai tugasnya","x":0,"y":505,"size":56},
+    {"type":"write","id":"beres","text":"BERES","x":0,"y":655,"size":84,"color":"red"},
+    {"type":"circle","target":"beres","color":"red"},
+    {"type":"check","target":"beres","size":80,"color":"green","gap":0.8},
+    {"type":"camera","focus":"all","dur":2.2}
+  ]
+}

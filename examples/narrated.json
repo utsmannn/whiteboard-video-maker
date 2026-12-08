@@ -1,0 +1,26 @@
+{
+  "title": "Cara kerja cache",
+  "notes": "Shows say lines with captions, annotate, pen, path and stop.",
+  "narration": { "captions": true },
+  "actions": [
+    { "type": "write", "id": "title", "text": "Cache", "x": 0, "y": -430, "size": 130, "color": "blue", "say": "Kenapa aplikasi bisa terasa cepat? Sering kali jawabannya: cache." },
+    { "type": "path", "d": "M0 0 L-28 62 L8 62 L-22 130", "x": -330, "y": -505, "color": "red" },
+    { "type": "underline", "target": "title", "color": "red" },
+    { "type": "rect", "id": "app", "x": -600, "y": 40, "w": 320, "h": 190, "say": "Aplikasi butuh data." },
+    { "type": "write", "text": "App", "x": -600, "y": 40, "size": 70 },
+    { "type": "rect", "id": "db", "x": 620, "y": 40, "w": 450, "h": 190, "color": "green", "say": "Datanya ada di database, tapi mengambilnya lambat." },
+    { "type": "write", "text": "Database", "x": 620, "y": 40, "size": 62, "color": "green" },
+    { "type": "pen", "color": "red" },
+    { "type": "annotate", "target": "db", "text": "lambat", "side": "bottom", "size": 44 },
+    { "type": "pen", "color": "blue" },
+    { "type": "ellipse", "id": "cache", "x": 0, "y": 40, "rx": 150, "ry": 95, "say": "Jadi salinannya kita simpan di cache, dekat dengan aplikasi." },
+    { "type": "write", "text": "cache", "x": 0, "y": 40, "size": 58 },
+    { "type": "arrow", "from": "app", "to": "cache", "color": "black", "say": "Aplikasi bertanya ke cache dulu." },
+    { "type": "annotate", "target": "cache", "text": "cepat", "side": "top-right", "size": 44, "color": "green" },
+    { "type": "stop", "dur": "1.5s", "say": "Kalau datanya tidak ada di cache, barulah ke database." },
+    { "type": "arrow", "from": "cache", "to": "db", "color": "black" },
+    { "type": "point", "target": "cache", "say": "Hasilnya disimpan di cache untuk permintaan berikutnya." },
+    { "type": "camera", "focus": "all", "dur": 2 },
+    { "type": "stop", "dur": 2, "freeze": true }
+  ]
+}
