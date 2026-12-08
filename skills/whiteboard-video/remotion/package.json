@@ -1,0 +1,8 @@
+{
+  "name": "whiteboard-remotion",
+  "private": true,
+  "description": "The renderer `whiteboard setup` installs into ~/.cache/whiteboard/remotion when no Remotion is found.",
+  "dependencies": {
+    "@remotion/renderer": "4.0.519"
+  }
+}

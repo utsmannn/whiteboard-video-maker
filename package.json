@@ -1,6 +1,6 @@
 {
   "name": "whiteboard-video",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,8 +8,9 @@
     "fonts": "node scripts/build-fonts.mjs",
     "fonts:preview": "remotion still src/remotion/index.ts Fonts out/fonts.png",
     "texture": "sh scripts/make-board-texture.sh",
-    "check": "bun src/cli/main.ts check",
-    "build:bin": "sh scripts/build-bin.sh"
+    "check": "node skills/whiteboard-video/scripts/whiteboard.mjs check",
+    "build": "node scripts/build-skill.mjs",
+    "build:check": "node scripts/build-skill.mjs --check"
   },
   "dependencies": {
     "@remotion/bundler": "4.0.519",
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "@types/react": "^19.3.3",
+    "esbuild": "^0.28.1",
     "typescript": "^7.0.2"
   }
 }

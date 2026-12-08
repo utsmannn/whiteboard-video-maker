@@ -1,14 +1,10 @@
-// What rendering needs besides this binary: the pre-built Remotion site and the compositor
-// (both embedded, unpacked once into the cache) and Chrome headless shell (downloaded once).
+// Rendering needs the pre-built site, @remotion/renderer and the Chrome that Remotion downloads.
 import { spawnSync } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
-
-export const CHROME_VERSION = "149.0.7790.0";
-const CHROME_URL = `https://storage.googleapis.com/chrome-for-testing-public/${CHROME_VERSION}/mac-arm64/chrome-headless-shell-mac-arm64.zip`;
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export class RuntimeError extends Error {
   constructor(
@@ -19,145 +15,277 @@ export class RuntimeError extends Error {
   }
 }
 
-const buildId = () => (typeof BUILD_ID === "string" ? BUILD_ID : "dev");
+export const home = () => join(homedir(), ".cache", "whiteboard");
+const ownDir = () => join(home(), "remotion");
 
-export const home = () => resolve(process.env.WHITEBOARD_HOME ?? join(homedir(), ".cache", "whiteboard"));
+const here = dirname(fileURLToPath(import.meta.url));
 
-export function supported(): boolean {
-  return process.platform === "darwin" && process.arch === "arm64";
+// Runs from <skill>/scripts once built, from src/cli in development.
+function skillDir(): string {
+  for (const dir of [resolve(here, ".."), resolve(here, "../../skills/whiteboard-video")])
+    if (existsSync(join(dir, "site", "index.html"))) return dir;
+  throw new RuntimeError(`the pre-built site is missing next to ${here}`, "Reinstall the skill, or run `npm run build` in the repository.");
 }
 
-function assertSupported() {
-  if (!supported())
-    throw new RuntimeError(`rendering needs macOS on Apple silicon; this is ${process.platform}-${process.arch}`, "check, plan, narration and spec work everywhere.");
+export const site = () => join(skillDir(), "site");
+
+// The site is built with this version, and `setup` installs it.
+export function pinnedVersion(): string {
+  return JSON.parse(readFileSync(join(skillDir(), "remotion", "package.json"), "utf8")).dependencies["@remotion/renderer"];
 }
 
-export type Runtime = { site: string; binaries: string; ffmpeg: string; ffprobe: string };
+const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 
-let cached: Runtime | undefined;
+export type Remotion = {
+  renderer: typeof import("@remotion/renderer");
+  version: string;
+  /** The @remotion/renderer package folder. */
+  dir: string;
+  source: "whiteboard" | "project" | "global";
+  /** Remotion keeps its Chrome in node_modules/.remotion under this folder. */
+  browserRoot: string;
+  /** Holds ffmpeg and ffprobe. */
+  binaries: string;
+};
 
-/** The site and compositor, unpacking the embedded copy on first use. */
-export async function runtime(): Promise<Runtime> {
+function compositorPackage(): string | undefined {
+  const musl = () => {
+    const report = process.report?.getReport() as { header?: { glibcVersionRuntime?: string } } | undefined;
+    return !report?.header?.glibcVersionRuntime;
+  };
+  switch (`${process.platform}-${process.arch}`) {
+    case "darwin-arm64":
+      return "@remotion/compositor-darwin-arm64";
+    case "darwin-x64":
+      return "@remotion/compositor-darwin-x64";
+    case "linux-x64":
+      return musl() ? "@remotion/compositor-linux-x64-musl" : "@remotion/compositor-linux-x64-gnu";
+    case "linux-arm64":
+      return musl() ? "@remotion/compositor-linux-arm64-musl" : "@remotion/compositor-linux-arm64-gnu";
+    case "win32-x64":
+      return "@remotion/compositor-win32-x64-msvc";
+  }
+  return undefined;
+}
+
+type Candidate = { dir: string; source: Remotion["source"]; browserRoot: string };
+
+function globalRoot(): string | undefined {
+  const r = spawnSync(npm, ["root", "-g"], { encoding: "utf8", shell: process.platform === "win32" });
+  const dir = r.status === 0 ? r.stdout.trim() : "";
+  return dir || undefined;
+}
+
+// Best first.
+function candidates(): Candidate[] {
+  const list: Candidate[] = [];
+  const own = join(ownDir(), "node_modules", "@remotion", "renderer");
+  if (existsSync(join(own, "package.json"))) list.push({ dir: own, source: "whiteboard", browserRoot: ownDir() });
+  try {
+    const pkg = createRequire(join(process.cwd(), "noop.js")).resolve("@remotion/renderer/package.json");
+    const dir = dirname(pkg);
+    // dir is <root>/node_modules/@remotion/renderer.
+    if (dir !== own) list.push({ dir, source: "project", browserRoot: resolve(dir, "../../..") });
+  } catch {}
+  const g = globalRoot();
+  if (g && existsSync(join(g, "@remotion", "renderer", "package.json")))
+    list.push({ dir: join(g, "@remotion", "renderer"), source: "global", browserRoot: join(home(), "global") });
+  return list;
+}
+
+const match = (file: string, re: RegExp) => {
+  try {
+    return re.exec(readFileSync(file, "utf8"))?.[1];
+  } catch {
+    return undefined;
+  }
+};
+
+function unusable(c: Candidate): string | undefined {
+  const version = JSON.parse(readFileSync(join(c.dir, "package.json"), "utf8")).version as string;
+  if (!version.startsWith("4.")) return `version ${version}; whiteboard needs Remotion 4`;
+  // Checked before any Chrome download; setup's trial render catches what this misses.
+  const wants = match(join(c.dir, "dist", "set-props-and-env.js"), /requiredVersion = '(\d+)'/);
+  const ours = match(join(site(), "index.html"), /siteVersion = '(\d+)'/);
+  if (wants && ours && wants !== ours) return `version ${version} reads site format ${wants}, and whiteboard's site is format ${ours}`;
+  const comp = compositorPackage();
+  if (!comp) return `Remotion has no renderer for ${process.platform}-${process.arch}`;
+  try {
+    createRequire(join(c.dir, "package.json")).resolve(`${comp}/package.json`);
+  } catch {
+    return `${comp} is not installed next to it`;
+  }
+  return undefined;
+}
+
+function load(c: Candidate): Remotion {
+  const req = createRequire(join(c.dir, "package.json"));
+  const version = JSON.parse(readFileSync(join(c.dir, "package.json"), "utf8")).version as string;
+  const binaries = (req(compositorPackage()!) as { dir: string }).dir;
+  return { renderer: req(c.dir), version, dir: c.dir, source: c.source, browserRoot: c.browserRoot, binaries };
+}
+
+export type Found = { remotion?: Remotion; skipped: { dir: string; source: string; reason: string }[] };
+
+export function findRemotion(): Found {
+  const skipped: Found["skipped"] = [];
+  for (const c of candidates()) {
+    const reason = unusable(c);
+    if (!reason) return { remotion: load(c), skipped };
+    skipped.push({ dir: c.dir, source: c.source, reason });
+  }
+  return { skipped };
+}
+
+let cached: Remotion | undefined;
+
+// Never installs: only `setup` does.
+export function remotion(): Remotion {
   if (cached) return cached;
-  assertSupported();
-  const fromEnv = process.env.WHITEBOARD_RUNTIME;
-  let dir: string;
-  if (fromEnv) dir = resolve(fromEnv);
-  else {
-    dir = join(home(), `runtime-${buildId()}`);
-    if (!existsSync(join(dir, ".complete"))) await unpack(dir);
-    try {
-      writeFileSync(join(dir, ".last-used"), "");
-    } catch {}
-    pruneOldRuntimes(dir);
-  }
-  const rt = { site: join(dir, "site"), binaries: join(dir, "compositor"), ffmpeg: join(dir, "compositor", "ffmpeg"), ffprobe: join(dir, "compositor", "ffprobe") };
-  for (const p of [join(rt.site, "index.html"), rt.ffmpeg, rt.ffprobe])
-    if (!existsSync(p)) throw new RuntimeError(`the runtime at ${dir} is incomplete (${p} is missing)`, "Delete it and run `whiteboard setup` again.");
-  return (cached = rt);
+  const found = findRemotion();
+  if (!found.remotion)
+    throw new RuntimeError(
+      "rendering needs Remotion, and none was found on this machine",
+      `Run \`whiteboard setup\` to install @remotion/renderer ${pinnedVersion()} into ${ownDir()}.`,
+    );
+  return (cached = found.remotion);
 }
 
-async function unpack(dir: string) {
-  let tarPath: string;
+export function installRemotion(log: (s: string) => void): Remotion {
+  const dir = ownDir();
+  const manifest = join(skillDir(), "remotion");
+  mkdirSync(dir, { recursive: true });
+  copyFileSync(join(manifest, "package.json"), join(dir, "package.json"));
+  copyFileSync(join(manifest, "package-lock.json"), join(dir, "package-lock.json"));
+  log(`installing @remotion/renderer ${pinnedVersion()} into ${dir} (npm ci)...`);
+  // npm writes to stderr so --json output on stdout stays clean.
+  const r = spawnSync(npm, ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--no-update-notifier", "--loglevel=error"], { cwd: dir, stdio: ["ignore", 2, 2], shell: process.platform === "win32" });
+  if (r.error) throw new RuntimeError(`could not run npm: ${r.error.message}`, "Install Node.js 18 or newer, which comes with npm.");
+  if (r.status !== 0) throw new RuntimeError(`npm ci failed in ${dir} (exit ${r.status})`, "Check the network, then run `whiteboard setup` again.");
+  const c: Candidate = { dir: join(dir, "node_modules", "@remotion", "renderer"), source: "whiteboard", browserRoot: dir };
+  const reason = unusable(c);
+  if (reason) throw new RuntimeError(`the Remotion just installed in ${dir} cannot be used: ${reason}`);
+  return (cached = load(c));
+}
+
+// Remotion puts its browser under the working folder, hence the chdir.
+export async function ensureChrome(rm: Remotion, log: (s: string) => void): Promise<string> {
+  mkdirSync(rm.browserRoot, { recursive: true });
+  if (!existsSync(join(rm.browserRoot, "package.json"))) writeFileSync(join(rm.browserRoot, "package.json"), '{ "private": true }\n');
+  const prev = process.cwd();
+  process.chdir(rm.browserRoot);
   try {
-    // @ts-ignore: generated by scripts/build-bin.sh, absent when running from source.
-    tarPath = (await import("../../build/embedded")).default;
-  } catch {
-    throw new RuntimeError("this build has no embedded runtime", "Build the binary with scripts/build-bin.sh, or point WHITEBOARD_RUNTIME at an unpacked runtime.");
+    let last = -1;
+    let started = false;
+    const status = await rm.renderer.ensureBrowser({
+      logLevel: "error",
+      // Newer Remotion versions call this even when no download follows.
+      onBrowserDownload: () => ({
+        version: null,
+        onProgress: ({ percent }: { percent: number }) => {
+          if (!started) log(`downloading Chrome headless shell for Remotion ${rm.version} into ${join(rm.browserRoot, "node_modules", ".remotion")}...`);
+          started = true;
+          const pct = Math.floor(percent * 100);
+          if (pct >= last + 10) log(`  chrome ${(last = pct)}%`);
+        },
+      }),
+    });
+    if (status.type !== "local-puppeteer-browser" && status.type !== "user-defined-path") throw new RuntimeError(`Remotion could not provide a browser (${status.type})`);
+    return status.path;
+  } finally {
+    process.chdir(prev);
   }
+}
+
+type Ready = { renderer: string; version: string; chrome: string };
+const readyFile = () => join(home(), "ready.json");
+
+function readyList(): Ready[] {
+  try {
+    return JSON.parse(readFileSync(readyFile(), "utf8"));
+  } catch {
+    return [];
+  }
+}
+
+// setup records each Remotion and Chrome pair after a trial render works.
+export function markReady(rm: Remotion, chrome: string) {
+  const list = readyList().filter((r) => r.renderer !== rm.dir);
+  list.push({ renderer: rm.dir, version: rm.version, chrome });
   mkdirSync(home(), { recursive: true });
-  const tmp = `${dir}.tmp-${process.pid}`;
-  rmSync(tmp, { recursive: true, force: true });
-  mkdirSync(tmp, { recursive: true });
-  const archive = join(tmp, "runtime.tar.gz");
-  writeFileSync(archive, readFileSync(tarPath));
-  const r = spawnSync("tar", ["-xzf", archive, "-C", tmp], { encoding: "utf8" });
-  rmSync(archive, { force: true });
-  if (r.status !== 0) throw new RuntimeError(`could not unpack the runtime: ${r.stderr || r.error?.message}`);
-  writeFileSync(join(tmp, ".complete"), buildId());
-  try {
-    renameSync(tmp, dir);
-  } catch {
-    // Another process unpacked it first.
-    rmSync(tmp, { recursive: true, force: true });
-    if (!existsSync(join(dir, ".complete"))) throw new RuntimeError(`could not install the runtime into ${dir}`);
-  }
+  writeFileSync(readyFile(), JSON.stringify(list, null, 2) + "\n");
 }
 
-// A runtime used within the last day may belong to a render still running in another process.
-const PRUNE_AFTER_MS = 24 * 3600 * 1000;
+export function readyChrome(rm: Remotion): string | undefined {
+  const hit = readyList().find((r) => r.renderer === rm.dir && r.version === rm.version);
+  return hit && existsSync(hit.chrome) ? hit.chrome : undefined;
+}
 
-function pruneOldRuntimes(keep: string) {
+export function chrome(rm: Remotion): string {
+  const path = readyChrome(rm);
+  if (!path)
+    throw new RuntimeError(`rendering with the Remotion at ${rm.dir} (${rm.version}) is not set up yet`, "Run `whiteboard setup`: it tries a render and has Remotion download Chrome when it is missing.");
+  return path;
+}
+
+export function tool(rm: Remotion, name: "ffmpeg" | "ffprobe") {
+  const exe = join(rm.binaries, process.platform === "win32" ? `${name}.exe` : name);
+  // The binaries load their dylibs by plain name; Remotion sets this too.
+  const env = process.platform === "darwin" ? { ...process.env, DYLD_LIBRARY_PATH: rm.binaries } : process.env;
+  return { exe, opts: { cwd: rm.binaries, env, encoding: "utf8" as const } };
+}
+
+// undefined when the file is not uncompressed WAV.
+function wavSeconds(file: string): number | undefined {
+  const fd = openSync(file, "r");
   try {
-    for (const name of readdirSync(home())) {
-      const dir = join(home(), name);
-      if (!name.startsWith("runtime-") || dir === keep) continue;
-      const marker = join(dir, ".last-used");
-      const used = statSync(existsSync(marker) ? marker : dir).mtimeMs;
-      if (Date.now() - used > PRUNE_AFTER_MS) rmSync(dir, { recursive: true, force: true });
+    const head = Buffer.alloc(12);
+    if (readSync(fd, head, 0, 12, 0) < 12 || head.toString("ascii", 0, 4) !== "RIFF" || head.toString("ascii", 8, 12) !== "WAVE") return undefined;
+    const size = statSync(file).size;
+    let pos = 12;
+    let byteRate = 0;
+    const chunk = Buffer.alloc(16);
+    while (pos + 8 <= size) {
+      readSync(fd, chunk, 0, 16, pos);
+      const id = chunk.toString("ascii", 0, 4);
+      const len = chunk.readUInt32LE(4);
+      if (id === "fmt ") {
+        if (![1, 3, 0xfffe].includes(chunk.readUInt16LE(8))) return undefined; // compressed: leave it to ffprobe
+        const rest = Buffer.alloc(16);
+        readSync(fd, rest, 0, 16, pos + 8);
+        byteRate = rest.readUInt32LE(8);
+      } else if (id === "data") {
+        if (!byteRate) return undefined;
+        // Streamed WAVs write 0 or 0xFFFFFFFF as the data size.
+        const bytes = len === 0 || len === 0xffffffff ? size - pos - 8 : Math.min(len, size - pos - 8);
+        return bytes > 0 ? bytes / byteRate : undefined;
+      }
+      pos += 8 + len + (len % 2);
     }
-  } catch {
-    // Old runtimes only cost disk space; a failed cleanup is not worth an error.
+    return undefined;
+  } finally {
+    closeSync(fd);
   }
 }
 
-/** Chrome headless shell: WHITEBOARD_CHROME, else the cached download, else download it now. */
-export async function chrome(log: (s: string) => void): Promise<string> {
-  assertSupported();
-  if (process.env.WHITEBOARD_CHROME) {
-    const p = resolve(process.env.WHITEBOARD_CHROME);
-    if (!existsSync(p)) throw new RuntimeError(`WHITEBOARD_CHROME points at ${p}, which does not exist`);
-    return p;
-  }
-  const dir = join(home(), `chrome-${CHROME_VERSION}`);
-  const exe = join(dir, "chrome-headless-shell-mac-arm64", "chrome-headless-shell");
-  if (existsSync(exe)) return exe;
-  mkdirSync(home(), { recursive: true });
-  const tmp = `${dir}.tmp-${process.pid}`;
-  rmSync(tmp, { recursive: true, force: true });
-  mkdirSync(tmp, { recursive: true });
-  const zip = join(tmp, "chrome.zip");
-  log(`Downloading Chrome headless shell ${CHROME_VERSION} (once, a 98 MB download)...`);
-  let res: Response;
-  try {
-    res = await fetch(CHROME_URL);
-  } catch (e) {
-    throw new RuntimeError(`could not download Chrome: ${(e as Error).message}`, "Check the network, or set WHITEBOARD_CHROME to a chrome-headless-shell you already have.");
-  }
-  if (!res.ok || !res.body) throw new RuntimeError(`could not download Chrome: HTTP ${res.status} from ${CHROME_URL}`);
-  const total = Number(res.headers.get("content-length") ?? 0);
-  let got = 0;
-  let shown = 0;
-  const body = Readable.fromWeb(res.body as never);
-  body.on("data", (chunk: Buffer) => {
-    got += chunk.length;
-    if (total && got / total - shown >= 0.1) {
-      shown = got / total;
-      log(`  ${Math.round(shown * 100)}%`);
-    }
-  });
-  await pipeline(body, createWriteStream(zip));
-  const r = spawnSync("ditto", ["-x", "-k", zip, tmp], { encoding: "utf8" });
-  rmSync(zip, { force: true });
-  if (r.status !== 0) throw new RuntimeError(`could not unzip Chrome: ${r.stderr}`);
-  try {
-    renameSync(tmp, dir);
-  } catch {
-    rmSync(tmp, { recursive: true, force: true });
-  }
-  if (!existsSync(exe)) throw new RuntimeError(`Chrome was unpacked but ${exe} is missing`);
-  return exe;
-}
-
-/** Spawn options for the bundled ffmpeg/ffprobe: they find their dylibs by plain name. */
-export const toolEnv = (rt: Runtime) => ({ cwd: rt.binaries, env: { ...process.env, DYLD_LIBRARY_PATH: rt.binaries }, encoding: "utf8" as const });
-
-/** Seconds of audio in a file (absolute path), via the bundled ffprobe; NaN when it is not audio. */
-export async function probeSeconds(file: string): Promise<number> {
-  const rt = await runtime();
-  const r = spawnSync(rt.ffprobe, ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", file], toolEnv(rt));
-  const secs = Number(r.stdout.trim());
+function ffprobeSeconds(exe: string, file: string, opts: object = { encoding: "utf8" }): number {
+  const r = spawnSync(exe, ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", file], opts as { encoding: "utf8" });
+  const secs = Number((r.stdout ?? "").trim());
   return r.status === 0 && Number.isFinite(secs) && secs > 0 ? secs : NaN;
+}
+
+// NaN when the file is not audio. Non-WAV files need ffprobe, Remotion's or the system's.
+export function probeSeconds(file: string): number {
+  const wav = wavSeconds(file);
+  if (wav !== undefined) return wav;
+  const rm = findRemotion().remotion;
+  if (rm) {
+    const t = tool(rm, "ffprobe");
+    return ffprobeSeconds(t.exe, file, t.opts);
+  }
+  const r = spawnSync("ffprobe", ["-version"], { encoding: "utf8" });
+  if (r.error) throw new RuntimeError(`cannot measure ${file}: it is not a WAV file, and there is no ffprobe to read it`, "Convert it to WAV, or run `whiteboard setup` (Remotion comes with ffprobe).");
+  return ffprobeSeconds("ffprobe", file);
 }
 
 export function sizeOf(path: string): number {

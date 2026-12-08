@@ -4,7 +4,8 @@ whiteboard turns a scene file (JSON) into a whiteboard video. Everything happens
 canvas with no cuts: a marker draws stroke by stroke, a pointer slides in to tap a drawing,
 the camera pans on its own like a handheld operator, and the narration can run as subtitles.
 
-It is a single binary written for AI agents. Before anything renders, a gate checks the scene
+It is a command-line tool written for AI agents and ships as an agent skill: a Node.js script
+and a pre-built Remotion site, with no binary. Before anything renders, a gate checks the scene
 and refuses the ones that would come out wrong, with the fix spelled out in numbers.
 
 ```sh
@@ -14,12 +15,17 @@ whiteboard sheet scene.json        # a contact sheet to review
 whiteboard render scene.json       # writes scene.mp4
 ```
 
-It runs on macOS with Apple silicon. The first render unpacks the renderer into
-`~/.cache/whiteboard` and downloads Chrome headless shell 149 once (a 98 MB download, 193 MB
-unpacked). `check`, `plan`, `narration` and `spec` need neither.
+Here `whiteboard` stands for `node <skill folder>/scripts/whiteboard.mjs`. It needs Node.js 18 or
+newer. `check`, `plan`, `narration` and `spec` need nothing else.
 
-Rendering takes a while: on the Mac mini this was built on, a 38-second video took about
-6 minutes. A contact sheet takes a couple of seconds, so review with `sheet` before you render.
+Rendering goes through Remotion. `whiteboard setup` uses a Remotion that is already installed,
+in the current project or the global npm folder, when it can open the skill's site. Otherwise
+it installs @remotion/renderer 4.0.519 into `~/.cache/whiteboard/remotion` with npm, from the
+lockfile in the skill. Remotion then downloads Chrome headless shell once (98 MB). Rendering
+should work wherever Remotion does, but it has only been tested on macOS with Apple silicon.
+
+Rendering takes a while: on the Mac mini this was built on, a 36-second video took about
+6 minutes. A contact sheet takes a few seconds, so review with `sheet` before you render.
 
 ## Install
 
@@ -29,23 +35,14 @@ The agent skill, for Claude Code, Codex and other coding agents:
 npx skills add utsmannn/whiteboard-video-maker
 ```
 
-When the `whiteboard` binary is missing, the skill asks before installing it, then downloads
-the release pinned in `scripts/install-whiteboard.sh`, checks it against the SHA-256 written
-there and puts it in `~/.cache/whiteboard/bin`. It stays off the PATH, because the agent calls
-it by its full path. To install or update the binary yourself, for use in a terminal:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/utsmannn/whiteboard-video-maker/main/install.sh | sh
-```
-
-The script downloads the latest release (37 MB), verifies its checksum, installs the binary
-into `~/.local/bin` and runs `whiteboard setup`, which unpacks the renderer and downloads Chrome.
-Run it again to update. To pick a version or folder, pass options after `sh -s --`:
-`--version v0.1.1`, `--bin-dir DIR`, `--no-setup`.
+That copies the skill folder and nothing else. Before the first render the skill runs
+`whiteboard version`, and if rendering is not ready, it asks you before running
+`whiteboard setup`. To use the CLI from a terminal, call the installed copy or a clone of this
+repository with `node`, as above.
 
 ## Agent skill
 
-`skills/whiteboard-video` teaches an agent to use the binary: plan the narration and the
+`skills/whiteboard-video` teaches an agent to use the CLI: plan the narration and the
 board, loop on `whiteboard check`, review a contact sheet, add a voice-over, and render.
 `references/patterns.md` holds four layouts that pass the gate (checklist, comparison, cycle,
 map with pins). The test prompts used to check the skill live outside it, in
@@ -69,7 +66,9 @@ than paste it in the chat.
 | `sheet <scene> [--count 9 \| --every 5s \| --times ...]` | A grid of moments, each labelled with its time and action. |
 | `render <scene> [-o out.mp4] [--no-sound] [--captions\|--no-captions] [--from t --to t]` | Runs the gate, then renders an H.264 MP4. |
 | `spec [action]` | The full scene format, printed from the same tables the gate checks against. |
-| `fonts`, `example`, `setup`, `version` | |
+| `version` | Whether rendering is ready: the Remotion it would use, or why it passed one over. Changes nothing. |
+| `setup` | Gets rendering ready: tries a Remotion already installed, installs the pinned one if needed, and has Remotion download Chrome. |
+| `fonts`, `example` | |
 
 Every command accepts `--json` (machine output on stdout, progress on stderr) and `-q`.
 Exit codes: 0 ok, 1 refused by the gate, 2 usage error, 3 runtime error. Use `-` to read the
@@ -131,7 +130,7 @@ hand-drawn). `order` sets the drawing order: `source`, `size`, `x` (left to righ
 to bottom). `backdrop: true` makes the shape a base layer, like a map, so pins on the coast and
 route arrows across it pass the gate.
 
-From SVG files, the binary reads path, polygon, polyline, line, rect, circle and ellipse, and
+From SVG files, whiteboard reads path, polygon, polyline, line, rect, circle and ellipse, and
 applies transforms. It skips text, images and `<use>` with a warning from the gate. From
 GeoJSON it reads Polygon, MultiPolygon, LineString and MultiLineString, with a flat projection
 that suits a country or a region.
@@ -150,7 +149,7 @@ pins, labels and a route.
 ## Narration and subtitles
 
 1. Put `say` on the action it talks about. The action starts with its line, and the next line
-   waits for this one to finish. Until there is real audio, the binary estimates each line's
+   waits for this one to finish. Until there is real audio, whiteboard estimates each line's
    length from its word count (`narration.wpm`, default 150).
 2. `whiteboard narration scene.json --format json` prints the lines for a text-to-speech tool.
 3. For the voice-over, the simplest route is one clip per line (`voice/1.wav`, `voice/2.wav`,
@@ -176,34 +175,32 @@ codes is at the end of `whiteboard spec`.
 ```sh
 npm install
 npm run studio          # Remotion preview in the browser
+npm run build           # builds the skill's site/ and scripts/whiteboard.mjs
 npm run check -- examples/narrated.json
-npm run build:bin       # builds dist/whiteboard
 ```
 
-`scripts/build-bin.sh` bundles the Remotion site without source maps, adds the compositor
-(remotion, ffmpeg, ffprobe), packs both into `build/runtime.tar.gz`, compiles `src/cli/main.ts`
-with `bun build --compile` and re-signs the result with `codesign`, since macOS kills Bun's
-output otherwise. Remotion is pinned to 4.0.519 because 4.0.549 with Chrome 158 fails to render.
+`scripts/build-skill.mjs` bundles the Remotion site into `skills/whiteboard-video/site`, unminified
+and without source maps or the Studio's lazy chunks, and the CLI with esbuild into
+`skills/whiteboard-video/scripts/whiteboard.mjs`. Both are committed, because `npx skills add`
+copies the skill folder from the repository as it is. `npm run build:check` fails when they are
+out of date, so run it before committing.
 
-To release, raise `version` in `package.json`, commit, then run `scripts/release.sh`. It builds
-the binary and uploads it to a GitHub release with its `.sha256` and `install.sh`. With
-`--draft` the release stays hidden from the installer.
-
-Environment variables: `WHITEBOARD_HOME` (cache folder, default `~/.cache/whiteboard`),
-`WHITEBOARD_CHROME` (an existing Chrome headless shell) and `WHITEBOARD_RUNTIME` (an unpacked
-runtime, for development).
+Remotion is pinned to 4.0.519, both in `package.json` and in `skills/whiteboard-video/remotion/`,
+and the build refuses to run when the two differ. Remotion 4.0.549 reads a newer site format
+and cannot open a site built with 4.0.519. `WHITEBOARD_DEBUG=1` prints stack traces for
+unexpected errors.
 
 ### Fonts
 
 The marker can only trace single-stroke fonts, which are centre lines rather than outlines. The
-binary ships 18 of them from the `hersheytext` package (EMS fonts under SIL OFL, Hershey fonts
+skill ships 18 of them from the `hersheytext` package (EMS fonts under SIL OFL, Hershey fonts
 in the public domain), with `EMSTech` as the default. `npm run fonts:preview` renders all of them
 to `out/fonts.png`. To add your own, put a single-line SVG font in `fonts/` and run `npm run fonts`.
 
 ### Layout
 
 ```
-src/cli/                binary: commands, runtime (unpacking, Chrome), rendering and voice mixing
+src/cli/                CLI: commands, finding or installing Remotion, rendering, voice mixing
 src/engine/spec.ts      the scene format as data, used by the gate and `whiteboard spec`
 src/engine/gate.ts      validation, plus layout, narration and timing checks
 src/engine/timeline.ts  scene to timeline: strokes, marker path, camera, pointer, sound, cues
@@ -212,14 +209,14 @@ src/engine/narration.ts matching say lines to cues, splitting subtitles into pag
 src/engine/vector.ts    SVG and GeoJSON to strokes: transforms, simplification, placement
 src/remotion/           board, ink, tools, subtitles, contact sheet
 examples/               ai-agent.json, narrated.json, peta.json
-scripts/                build-bin.sh (binary), release.sh (GitHub release), font and texture tools
-skills/whiteboard-video/ the agent skill: SKILL.md, reference patterns, voice.py
+scripts/                build-skill.mjs (the skill's built files), font and texture tools
+skills/whiteboard-video/ the agent skill: SKILL.md, references, scripts (whiteboard.mjs, voice.py),
+                        site/ (built), remotion/ (the pinned renderer and its lockfile)
 evals/whiteboard-video/  test prompts and graders for the skill
-install.sh              installer for GitHub releases
 ```
 
 ## Licenses
 
-[THIRD_PARTY.md](THIRD_PARTY.md) lists what the binary contains or downloads. Remotion has
+[THIRD_PARTY.md](THIRD_PARTY.md) lists what the skill contains or downloads. Remotion has
 its own license: free for individuals and for companies with up to 3 employees, while larger
 companies need a company license.

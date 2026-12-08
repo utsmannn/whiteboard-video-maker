@@ -18,7 +18,7 @@ curl -sS -f -X POST "https://api.elevenlabs.io/v1/text-to-speech/$VOICE_ID?outpu
 ```
 
 The response body is the audio. `output_format=pcm_22050` returns raw 16-bit mono PCM instead,
-which needs a WAV header before the binary can read it. Errors come as JSON with
+which needs a WAV header before whiteboard can read it. Errors come as JSON with
 `detail.message`: 401 means the key was refused, 402 or a quota message that credits ran out,
 404 an unknown voice id. Leaving `model_id` out uses the account's default model.
 

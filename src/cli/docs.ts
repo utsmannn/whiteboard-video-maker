@@ -97,7 +97,7 @@ export function specText(only?: string): string {
     "",
     "NARRATION, STEP BY STEP",
     "  1. Put a say line on the actions it talks about. An action with say starts when its line starts;",
-    "     the next say line waits for this one to end. Until there is a voice, the binary estimates how",
+    "     the next say line waits for this one to end. Until there is a voice, whiteboard estimates how",
     "     long each line takes (narration.wpm).",
     "  2. `whiteboard narration scene.json --format json` lists the lines (n, text, estimated times);",
     "     --format txt prints the bare script, --format srt|vtt timed subtitles.",

@@ -1,8 +1,8 @@
 // whiteboard CLI: scene JSON in, video out, once the gate passes the scene.
 // Exit codes: 0 ok, 1 refused by the gate, 2 usage error, 3 runtime error.
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, extname, resolve } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import aiAgent from "../../examples/ai-agent.json";
 import narrated from "../../examples/narrated.json";
 import peta from "../../examples/peta.json";
@@ -14,10 +14,9 @@ import { Cue, formatTime, parseTime } from "../engine/time";
 import { Scene, Timeline } from "../engine/timeline";
 import { FlagSpec, Parsed, UsageError, num, parse, suggest } from "./args";
 import { specJson, specText } from "./docs";
-import { RuntimeError, CHROME_VERSION, chrome, home, probeSeconds, runtime, sizeOf, supported } from "./runtime";
+import { Remotion, RuntimeError, ensureChrome, findRemotion, installRemotion, markReady, pinnedVersion, probeSeconds, readyChrome, sizeOf } from "./runtime";
 
-const VERSION_STR = typeof VERSION === "string" ? VERSION : "0.1.0-dev";
-const BUILD = typeof BUILD_ID === "string" ? BUILD_ID : "dev";
+const VERSION_STR = typeof VERSION === "string" ? VERSION : "dev";
 const EXAMPLES: Record<string, unknown> = { "ai-agent": aiAgent, narrated, peta };
 
 type Ctx = { json: boolean; quiet: boolean; log: (s: string) => void };
@@ -51,7 +50,7 @@ function readScene(arg: string | undefined): Loaded | { invalid: Issue; label: s
 }
 
 /** Gate a scene file, reading its subtitles and measuring its audio. */
-async function check(arg: string | undefined, flags: Parsed["flags"], ctx: Ctx) {
+async function check(arg: string | undefined, flags: Parsed["flags"]) {
   const loaded = readScene(arg);
   if ("invalid" in loaded)
     return { report: { ok: false, errors: [loaded.invalid], warnings: [] } as Report, label: loaded.label, scene: undefined, timeline: undefined, dir: process.cwd(), base: "scene" };
@@ -70,7 +69,7 @@ async function check(arg: string | undefined, flags: Parsed["flags"], ctx: Ctx) 
   for (const rel of audioFiles) {
     if (!AUDIO_EXTS.includes(extname(rel).toLowerCase())) continue;
     const p = resolve(dir, rel);
-    seconds.set(rel, existsSync(p) ? await measure(p, ctx) : undefined);
+    seconds.set(rel, existsSync(p) ? probeSeconds(p) : undefined);
   }
   const result = gate(input, {
     strict: flags.strict === true,
@@ -94,19 +93,6 @@ function listDir(path: string): string[] | undefined {
   }
 }
 
-async function measure(path: string, ctx: Ctx): Promise<number> {
-  try {
-    return await probeSeconds(path);
-  } catch (e) {
-    if (!(e instanceof RuntimeError)) throw e;
-    ctx.log(`note: ${e.message}; measuring the audio with the system ffprobe`);
-    const r = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", path], { encoding: "utf8" });
-    const s = Number((r.stdout ?? "").trim());
-    if (r.status !== 0 || !Number.isFinite(s)) throw new RuntimeError("cannot measure narration.audio: no usable ffprobe", "Install ffmpeg, or set narration.duration yourself.");
-    return s;
-  }
-}
-
 function reportText(r: Report, label: string): string {
   const lines: string[] = [];
   const s = r.summary;
@@ -124,7 +110,7 @@ function reportText(r: Report, label: string): string {
 
 /** Gate, print a refusal if any, and hand back what passed. */
 async function gated(p: Parsed, ctx: Ctx, command: string) {
-  const r = await check(p.positional[0], p.flags, ctx);
+  const r = await check(p.positional[0], p.flags);
   if (!r.report.ok || !r.scene || !r.timeline) {
     emit(ctx, { command, scene: r.label, ...r.report }, () => reportText(r.report, r.label));
     return undefined;
@@ -168,7 +154,7 @@ const COMMANDS: Record<string, Command> = {
     doc: "Validate a scene. Prints every problem with a fix. Exit 0 when it would render, 1 when refused.",
     flags: { ...CAPTIONS, ...STRICT },
     async run(p, ctx) {
-      const r = await check(p.positional[0], p.flags, ctx);
+      const r = await check(p.positional[0], p.flags);
       emit(ctx, { command: "check", scene: r.label, ...r.report }, () => reportText(r.report, r.label));
       return r.report.ok ? 0 : 1;
     },
@@ -269,7 +255,7 @@ const COMMANDS: Record<string, Command> = {
       const t = moment((p.flags.at as string) ?? "end", r.timeline, "--at");
       const output = outPath(p.flags, `${r.base}-${t.toFixed(1).replace(".", "_")}s.png`);
       const { still } = await import("./render");
-      const res = await still({ scene: r.scene, seconds: t, output, scale, log: ctx.log });
+      const res = await still({ scene: r.scene, seconds: t, output, scale });
       emit(ctx, { ok: true, command: "still", output, time: +t.toFixed(3), frame: res.frame }, () => `wrote ${output} (${formatTime(t)}, frame ${res.frame})`);
       return 0;
     },
@@ -312,7 +298,7 @@ const COMMANDS: Record<string, Command> = {
       }
       const output = outPath(p.flags, `${r.base}-sheet.png`);
       const { sheet } = await import("./render");
-      const res = await sheet({ scene: r.scene, times, cols, cellWidth: width, output, log: ctx.log });
+      const res = await sheet({ scene: r.scene, times, cols, cellWidth: width, output });
       emit(ctx, { ok: true, command: "sheet", output, times: times.map((t) => +t.toFixed(2)), width: res.width, height: res.height }, () => `wrote ${output} (${times.length} moments: ${times.map((t) => formatTime(t)).join(", ")})`);
       return 0;
     },
@@ -415,28 +401,73 @@ const COMMANDS: Record<string, Command> = {
 
   setup: {
     usage: "setup",
-    doc: "Unpack the renderer and download Chrome headless shell now, instead of on the first render.",
+    doc: "Get rendering ready: use the Remotion already on this machine, or install the pinned one, then have Remotion download Chrome headless shell.",
     flags: {},
     async run(_p, ctx) {
-      const rt = await runtime();
-      const exe = await chrome(ctx.log);
-      emit(ctx, { ok: true, home: home(), site: rt.site, compositor: rt.binaries, chrome: exe, chromeVersion: CHROME_VERSION }, () =>
-        [`ready`, `  runtime  ${dirname(rt.site)}`, `  chrome   ${exe}`].join("\n"),
-      );
+      const found = findRemotion();
+      for (const s of found.skipped) ctx.log(`skipping the Remotion at ${s.dir}: ${s.reason}`);
+      let rm = found.remotion;
+      let chrome: string | undefined;
+      if (rm) {
+        ctx.log(`trying Remotion ${rm.version} from ${rm.dir}`);
+        const t = await trial(rm, ctx);
+        if ("failure" in t) {
+          ctx.log(`it cannot render whiteboard's site: ${t.failure}`);
+          rm = undefined;
+        } else chrome = t.chrome;
+      }
+      if (!rm || !chrome) {
+        rm = installRemotion(ctx.log);
+        const t = await trial(rm, ctx);
+        if ("failure" in t) throw new RuntimeError(`Remotion ${rm.version} was installed but cannot render: ${t.failure}`);
+        chrome = t.chrome;
+      }
+      markReady(rm, chrome);
+      emit(ctx, { ok: true, remotion: describe(rm), chrome }, () => [`ready`, `  remotion  ${rm.version} (${rm.source}) ${rm.dir}`, `  chrome    ${chrome}`].join("\n"));
       return 0;
     },
   },
 
   version: {
     usage: "version",
-    doc: "Version, build and where the runtime lives.",
+    doc: "Version, and whether rendering is ready: the Remotion it would use and whether Chrome is downloaded. Changes nothing.",
     flags: {},
     async run(_p, ctx) {
-      emit(ctx, { version: VERSION_STR, build: BUILD, home: home(), chrome: CHROME_VERSION, renders: supported() }, () => `whiteboard ${VERSION_STR} (build ${BUILD}) · runtime in ${home()}${supported() ? "" : " · rendering not supported on this platform"}`);
+      const found = findRemotion();
+      const rm = found.remotion;
+      const chrome = rm && readyChrome(rm);
+      const ready = Boolean(rm && chrome);
+      emit(ctx, { version: VERSION_STR, node: process.version, ready, remotion: rm ? describe(rm) : null, chrome: chrome ?? null, pinned: pinnedVersion(), skipped: found.skipped }, () =>
+        [
+          `whiteboard ${VERSION_STR} · node ${process.version}`,
+          ...found.skipped.map((k) => `  skipped   ${k.dir}: ${k.reason}`),
+          `  remotion  ${rm ? `${rm.version} (${rm.source}) ${rm.dir}` : `none found; setup installs ${pinnedVersion()}`}`,
+          `  chrome    ${chrome ?? "not downloaded; setup has Remotion download it"}`,
+          ready ? "ready to render" : "run `whiteboard setup` before rendering",
+        ].join("\n"),
+      );
       return 0;
     },
   },
 };
+
+const describe = (rm: Remotion) => ({ version: rm.version, source: rm.source, dir: rm.dir });
+
+// Renders one small frame.
+async function trial(rm: Remotion, ctx: Ctx): Promise<{ chrome: string } | { failure: string }> {
+  const dir = mkdtempSync(join(tmpdir(), "whiteboard-setup-"));
+  try {
+    const chrome = await ensureChrome(rm, ctx.log);
+    const { scene } = gate({ actions: [{ type: "write", text: "ok", x: 0, y: 0, size: 120 }] });
+    const { still } = await import("./render");
+    await still({ scene: scene!, seconds: 0, output: join(dir, "trial.png"), scale: 0.25, use: { remotion: rm, chrome } });
+    return { chrome };
+  } catch (e) {
+    return { failure: (e as Error).message.split("\n")[0] };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 const GLOBAL: FlagSpec = {
   json: { value: false, doc: "Machine-readable output on stdout." },
@@ -466,6 +497,11 @@ function help(cmd?: string): string {
 }
 
 async function main(argv: string[]): Promise<number> {
+  const node = Number(process.versions.node.split(".")[0]);
+  if (node < 18) {
+    process.stderr.write(`whiteboard: needs Node.js 18 or newer; this is ${process.version}\n`);
+    return 3;
+  }
   const json = argv.includes("--json");
   const quiet = argv.includes("--quiet") || argv.includes("-q");
   const ctx: Ctx = { json, quiet, log: (s) => (quiet ? undefined : process.stderr.write(s + "\n")) };

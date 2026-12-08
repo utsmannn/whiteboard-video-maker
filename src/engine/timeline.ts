@@ -135,7 +135,7 @@ export type Narration = {
   wpm?: number;
 };
 
-/** A reusable shape: SVG path data, or a file the binary reads into path data. */
+/** A reusable shape: SVG path data, or a file the CLI reads into path data. */
 export type ShapeDef = string | { d?: string; file?: string };
 
 export type Scene = {
@@ -220,7 +220,7 @@ export function pathData(a: { d?: string; file?: string; shape?: string }, scene
     if (d === undefined) throw new Error(`shape "${a.shape}" has not been read from its file yet`);
     return d;
   }
-  throw new Error(a.file !== undefined ? `path file "${a.file}" has not been read yet (run it through the binary)` : "path needs d, file or shape");
+  throw new Error(a.file !== undefined ? `path file "${a.file}" has not been read yet (run it through the CLI)` : "path needs d, file or shape");
 }
 
 /** A path action's strokes on the board, before the hand-drawn wobble. */

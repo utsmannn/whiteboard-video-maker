@@ -266,12 +266,11 @@ SPEAK = {"elevenlabs": speak_elevenlabs, "gemini": speak_gemini}
 
 
 
-def whiteboard_bin():
-    own = os.path.expanduser("~/.cache/whiteboard/bin/whiteboard")
-    exe = own if os.access(own, os.X_OK) else shutil.which("whiteboard")
-    if not exe:
-        raise Fail(3, "the whiteboard binary is not in ~/.cache/whiteboard/bin or on PATH", "Install it as the skill's Setup describes.")
-    return [exe]
+def whiteboard_cmd():
+    node = shutil.which("node")
+    if not node:
+        raise Fail(3, "Node.js is not installed", "whiteboard needs Node.js 18 or newer.")
+    return [node, os.path.join(os.path.dirname(os.path.abspath(__file__)), "whiteboard.mjs")]
 
 
 def scene_lines(scene_path):
@@ -282,11 +281,11 @@ def scene_lines(scene_path):
     except (OSError, ValueError) as e:
         raise Fail(2, "cannot read %s: %s" % (scene_path, e))
     narration = scene.get("narration")
-    # Clips that do not exist yet would make the binary refuse the scene.
+    # Clips that do not exist yet would make whiteboard refuse the scene.
     if isinstance(narration, dict):
         for k in ("clips", "lineDurations"):
             narration.pop(k, None)
-    r = subprocess.run(whiteboard_bin() + ["narration", "-", "--format", "json"], input=json.dumps(scene),
+    r = subprocess.run(whiteboard_cmd() + ["narration", "-", "--format", "json"], input=json.dumps(scene),
                        capture_output=True, text=True, cwd=os.path.dirname(os.path.abspath(scene_path)))
     if r.returncode != 0:
         raise Fail(3 if r.returncode == 3 else 2, "`whiteboard narration` failed (exit %d): %s" % (r.returncode, (r.stderr or r.stdout).strip()[:600]),
@@ -377,7 +376,7 @@ def cmd_speak(args):
                and clip_number(name) <= len(lines)]
     if clashes:
         raise Fail(2, "%s already holds clips this script did not name: %s" % (args.out, ", ".join(sorted(clashes)[:6])),
-                   "Move them away, or pass --out with a new folder; the binary refuses two clips for one line.")
+                   "Move them away, or pass --out with a new folder; whiteboard refuses two clips for one line.")
 
     todo = [(n, t) for n, t in lines
             if args.force or spoken.get(str(n)) != t or not os.path.isfile(os.path.join(out, "%d.wav" % n))]
