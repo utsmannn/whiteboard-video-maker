@@ -1,0 +1,215 @@
+---
+name: whiteboard-video
+description: Make whiteboard-style explainer videos with the `whiteboard` CLI. A hand draws text, boxes, arrows, icons and maps on one board, the camera follows the new work, and narration plays as a voice-over, subtitles or both. You write a JSON scene, get it past the binary's gate, review a contact sheet and render an MP4. Use this skill whenever someone wants a whiteboard video, a doodle or sketch explainer, a hand-drawn animation of a diagram, process, comparison or map, or a voice-over or subtitles for such a video, even when they do not name the tool. It also covers Indonesian requests such as "video papan tulis", "video penjelasan" or "animasi coret-coret".
+---
+
+# Whiteboard videos
+
+`whiteboard` turns a scene file (JSON) into an MP4. A hand draws each action on one board
+with a marker, the camera pans and zooms to keep new work in view, and optional narration
+plays as subtitles, a voice-over or both. You decide what to draw, where and in what order;
+the binary handles the strokes, the hand, the camera and the timing.
+
+Before it renders anything, the binary checks the scene (the gate) and refuses scenes that
+would come out wrong: drawings that overlap, text cramped in its box, a voice that runs ahead
+of the drawing. Each refusal names the action and gives a fix, often with exact numbers. Most
+of the work is planning the board, then looping on `whiteboard check` until it passes.
+
+## Setup
+
+Run `whiteboard version`. If the command is not found, install it. It runs on macOS with
+Apple silicon only:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/utsmannn/whiteboard-video-maker/main/install.sh | sh
+```
+
+Then read the scene format. `whiteboard spec` lists every field with its type, range and
+default, plus the narration steps and the gate's codes. The binary prints it from the same
+tables the gate checks against, so it matches the installed version exactly. It runs to about
+32 KB, more than some tools show at once, so save it with `whiteboard spec > spec.txt` and
+read the file in parts; `whiteboard spec arrow` prints a single action. Read it before writing
+a scene instead of guessing field names.
+
+## Workflow
+
+1. Plan the video: the spoken lines (or a list of beats) and a rough layout. See "Designing
+   the board". If the user wants a voice-over, settle the voice service and its API key first
+   (see "Voice-over"), so they can sort out a key while you work.
+2. Write `scene.json` in a folder of its own, since the video and any voice clips go next to
+   it. To start from something that works, use `whiteboard example narrated` (a narrated
+   diagram), `whiteboard example peta` (a map of Indonesia with pins) or a pattern from
+   `references/patterns.md`.
+3. Run `whiteboard check scene.json` until it exits 0. Apply each fix as written: when the
+   hint says `w 200 → 629`, use 629. Some overlap hints only name the two drawings; then move
+   one of them clear by the size of the overlap plus about 50 px. Warnings do not block a render, but read them, because
+   `text.long_line` and `text.small_in_final_shot` usually point at something a viewer will
+   notice.
+4. Run `whiteboard sheet scene.json` and look at the image it writes (`scene-sheet.png`).
+   The gate checks geometry, not meaning, so this is where you catch a confusing order, a
+   lopsided board, a label on the wrong thing, or a last frame that cuts drawings off.
+   `whiteboard still scene.json --at end` shows a single frame, and `--at action:7` shows the
+   moment action 7 finishes.
+5. If the video has a voice-over, add it now (see "Voice-over"), then check and look at a
+   sheet again, because real clip lengths shift the timing.
+6. Render with `whiteboard render scene.json -o video.mp4` (see "Rendering").
+
+Every command uses the same exit codes: 0 ok, 1 the gate refused the scene (fix it and
+retry), 2 a wrong command or flag (the message names it), 3 a runtime problem such as a
+failed Chrome download (run `whiteboard setup` and read its error). Add `--json` for
+machine-readable output; refusals then come as objects with `code`, `message`, `action` and
+`hint`.
+
+## Designing the board
+
+The binary cannot judge whether a video explains anything. These habits make the difference.
+
+Plan what will be said before placing anything. Break the topic into short ideas and give each
+idea one drawing: a word, a box, an arrow, an icon. When the video has a voice-over or
+captions, put each spoken line on the action that draws its idea with `say`. That action
+starts with its line and the next line waits for it, so speech and drawing stay together.
+Leave `say` out of a silent video: say lines pace the video by their estimated speaking time
+even when nobody hears them, so keep that plan as a list of beats instead.
+
+Budget the length before you write the scene:
+
+- Speech runs at 150 words per minute by default, but marker swaps and camera moves add time
+  between lines, so plan about 55 to 60 words for 30 seconds.
+- A silent scene of 10 to 13 actions runs 20 to 30 seconds.
+- Large outlines take a while: the Indonesia map draws in about 10 seconds. Every separate
+  piece of a path costs a pen lift of about a third of a second, and `speed` barely changes
+  that, so draw icon details such as sun rays or raindrops as one stroke where you can.
+- After the last action the binary holds the frame for 2.5 seconds; `video.end` sets an exact
+  length instead.
+- `whiteboard plan scene.json` prints when every action starts and ends.
+
+Lay the board out the way people read a page, left to right and top to bottom, so the camera
+moves forward instead of back and forth. At the default work zoom (1.35) a 1920x1080 frame
+shows about 1420 x 800 board px. The camera pans to new work by itself, so the board can be
+larger than one frame, but keep things the viewer should compare within one frame. A `camera`
+action holds its shot only until the next drawing, when the automatic camera takes over again.
+Its `focus` box `{x, y, w, h}` is centred on (x, y), like `rect`.
+
+Handwriting is wide. In the default font a lowercase letter takes about 0.8 × `size` px and a
+capital about 1 × `size`, plus about 22 px of clearance on each side inside a box: a 50 px
+label of 10 lowercase letters needs a box about 450 px wide. Leave 80 to 150 px between
+neighbouring drawings, because strokes of two drawings may not touch.
+
+Sizes are cap heights in board px: titles 120 to 160, labels 40 to 60, notes 30 to 40. Keep
+lines under 40 characters (24 in an `annotate`) and a `write` under 8 lines, since a board is
+read at a glance. The handwriting blurs a few characters (1 and l, rn and m, 0 and O), so keep
+them out of short codes and passwords, and read every word back on the sheet.
+
+Captions show at most two lines of about 40 characters each. Keep a say line under about 80
+characters and split a longer thought across the actions it talks about, or the subtitle
+breaks into pages.
+
+Give colour a meaning, such as blue for the main thread and red for warnings, and stay with
+two or three colours. Every colour change sends the hand out of frame to swap markers, so
+group drawings by colour: write all the items in black, switch once with `pen`, then tick
+them all in green. Keep `say` off the `pen` action itself: a line there waits for the previous
+line to finish before the swap starts, which makes the video longer.
+
+To refer back to something, use `point` (a pointer slides in and taps it), `circle` or
+`underline`. `annotate` adds a short label with a curved arrow on the free side; on a map,
+give it a `side` that points into open sea, because the automatic choice can still land on
+land. For a pause, `gap` adds stillness after one action, and `stop` holds longer
+(`"dur": 3`, or `"2m"`), with `"freeze": true` for a camera held dead still.
+
+End with `{"type": "camera", "focus": "all"}`. Without it the last frame is a close-up of the
+final drawing, which often cuts off the title and the earlier work, and the gate does not
+catch this, so check the last cell of the sheet. The 2.5-second hold after it is usually
+enough; add a `stop` only for a longer one.
+
+For icons and maps, `path` draws any outline: SVG path data (`d`), an `.svg` or `.geojson`
+file (`file`, with `w` or `h`), or a named entry in the scene's top-level `shapes`. Give a map
+`"backdrop": true` so that pins and routes may sit on it. For Indonesia,
+`whiteboard example peta` holds a simplified outline of the 17 biggest islands (Bali
+included; Lombok and smaller islands are left out) and a pin shape, and
+`references/patterns.md` shows how to turn longitude and latitude into board coordinates.
+
+## Voice-over
+
+The binary does not generate speech. `scripts/voice.py` in this skill's folder makes the clips
+with ElevenLabs or Google's Gemini text-to-speech, and needs only Python 3. It writes one clip
+per say line, which is the dependable way: each line then lasts exactly as long as its clip, and
+the drawing waits for the voice.
+
+### Choosing the service and the key
+
+Do this as soon as a voice-over is asked for.
+
+1. Run `python3 <skill folder>/scripts/voice.py key`. For both services it reports whether a key
+   is set in the environment (`ELEVENLABS_API_KEY` or `XI_API_KEY`, `GEMINI_API_KEY` or
+   `GOOGLE_API_KEY`) or in a `.env` file in the current folder or a parent, and where. It never
+   prints a key, and neither should you: no `echo $GEMINI_API_KEY`, no `cat .env`.
+2. Unless the user already named a service, ask which one they want, ElevenLabs or Google
+   Gemini, and say which of them already has a key. Both bill the user's own account, so do not
+   choose for them.
+3. If the chosen service has no key, ask for one in the same message and offer two ways:
+   - They store it themselves, so the key never enters the chat: a line such as
+     `GEMINI_API_KEY=...` in a `.env` file in the project folder, which works at once, or an
+     `export` in their shell profile, which takes effect in a new session. They tell you when
+     it is done.
+   - They paste it in the chat. Before they do, say that a pasted key stays in this
+     conversation's history and passes through the AI service you run on, and take it only
+     after they agree. Save it to `.env` in the project folder with permissions 600, keep
+     `.env` out of git in a repository, tell them where it is, and never repeat it back.
+
+   Keys come from https://elevenlabs.io/app/settings/api-keys and
+   https://aistudio.google.com/apikey. A message along these lines works, in the user's
+   language: "For the voice-over I need ElevenLabs or Google Gemini. Which one? I found no API
+   key for either. You can add it to a .env file in this folder (GEMINI_API_KEY=...), which
+   keeps it out of our chat, or paste it here, but a pasted key stays in this conversation's
+   history."
+4. If the user wants neither, offer captions only or their own recording (below). Do not
+   switch to another text-to-speech on your own.
+
+### Making the clips
+
+1. Finish the scene with its say lines and get it past the gate on estimated timings.
+2. Pick a voice that suits the language and the audience, unless the user named one, and tell
+   them which. Gemini takes a name such as `Kore`; `voice.py voices gemini --language id-ID`
+   lists more. ElevenLabs takes a voice id: `voice.py voices elevenlabs` lists the voices on the
+   user's account, and with the default multilingual model any of them speaks Indonesian.
+3. Run `python3 <skill folder>/scripts/voice.py speak gemini scene.json --voice Kore`. It takes
+   the lines from `whiteboard narration`, so voice and subtitles say the same words, and writes
+   `voice/1.wav`, `voice/2.wav` and so on next to the scene. After you edit a line, run it
+   again: it speaks only the lines that changed, or all of them after a change of voice or
+   style. `--style "warm and slow, for children"` sets Gemini's delivery, `--model` picks
+   another model, and `--dry-run` lists what it would speak without calling the service.
+4. Set `"narration": {"clips": "voice"}` (with `"captions": true` for subtitles as well), then
+   check and look at a sheet again. Real voices often speak slower than the 150-words-a-minute
+   estimate, so the video may now run long; shorten lines and speak them again.
+5. Render. `render` mixes the clips in.
+
+Every run costs the user credits, so when `voice.py` fails, read its message before trying
+again. Exit 4 means no key, 1 that the service refused (a bad key, no credits, an unknown voice),
+3 a network problem. Without Python, `references/voice.md` shows the same requests for curl.
+
+### The user's own recording
+
+Clips the user recorded go in `voice/` named by line number, like generated ones; the gate
+refuses a file it cannot read and says how to convert it. One long recording with an SRT or VTT
+file goes in `narration.audio` and `narration.subtitles` instead. The gate matches say lines to
+the cues in order and refuses the scene when the voice gets more than 2 seconds ahead of the
+drawing.
+
+## Rendering
+
+A render runs at roughly a tenth of real time: a 38-second video took about 6 minutes on an
+Apple-silicon Mac mini. So:
+
+- Get the scene right with `check`, `sheet` and `still` first, since those take seconds.
+- Run the render in the background if your environment allows it, and wait for it rather than
+  starting a second one.
+- To preview part of the video, render a range: `--from 10 --to 20`.
+- `--no-sound` drops the marker sounds (voice clips are still mixed in), and `--captions` or
+  `--no-captions` overrides the scene for one render.
+
+## Reporting back
+
+Tell the user where the video is, how long it runs, and whether it has captions and a
+voice-over, and point them to the contact sheet so they can see it without opening the video.
+If the render did not happen, say what stopped it and quote the gate's message or the runtime
+error.

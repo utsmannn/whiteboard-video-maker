@@ -23,15 +23,18 @@ STAGE=dist/release
 ASSET="whiteboard-$TAG-darwin-arm64.tar.gz"
 rm -rf "$STAGE" && mkdir -p "$STAGE/pkg"
 cp dist/whiteboard THIRD_PARTY.md "$STAGE/pkg/"
-COPYFILE_DISABLE=1 tar -czf "$STAGE/$ASSET" -C "$STAGE/pkg" whiteboard THIRD_PARTY.md
+mkdir -p "$STAGE/pkg/skills/whiteboard-video"
+cp -R skills/whiteboard-video/SKILL.md skills/whiteboard-video/references skills/whiteboard-video/scripts "$STAGE/pkg/skills/whiteboard-video/"
+find "$STAGE/pkg/skills" \( -name __pycache__ -o -name .DS_Store \) -prune -exec rm -rf {} +
+COPYFILE_DISABLE=1 tar -czf "$STAGE/$ASSET" -C "$STAGE/pkg" whiteboard THIRD_PARTY.md skills
 (cd "$STAGE" && shasum -a 256 "$ASSET" > "$ASSET.sha256")
 cp install.sh "$STAGE/"
 
 NOTES=$(cat <<EOF
-macOS on Apple silicon. Install or update (needs \`gh auth login\` or GH_TOKEN, the repo is private):
+macOS on Apple silicon. Install or update:
 
 \`\`\`sh
-gh api -H "Accept: application/vnd.github.raw" repos/$REPO/contents/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sh
 \`\`\`
 
 A specific version: \`... | sh -s -- --version $TAG\`

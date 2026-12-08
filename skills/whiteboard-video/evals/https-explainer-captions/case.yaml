@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: https-explainer-captions
+expected_outcome: |
+  A rendered MP4 of roughly 20 to 45 seconds that explains HTTPS (browser, encryption, server or similar) with say lines shown as captions, built from a scene that passes `whiteboard check` and ends on a wide shot.

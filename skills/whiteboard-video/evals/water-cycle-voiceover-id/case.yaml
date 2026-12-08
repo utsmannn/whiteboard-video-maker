@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: water-cycle-voiceover-id
+requires: GEMINI_API_KEY in the environment or a .env file
+expected_outcome: |
+  A rendered MP4 about the water cycle for primary school children, with Indonesian say lines, one voice clip per line wired through narration.clips, captions on, a scene that passes `whiteboard check`, and an audio track in the video.

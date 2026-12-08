@@ -1,12 +1,16 @@
 #!/bin/sh
-# Installs or updates `whiteboard` from the private GitHub releases of
-# utsmannn/whiteboard-video-maker, then runs `whiteboard setup`. Options: --help.
-#   gh api -H "Accept: application/vnd.github.raw" repos/utsmannn/whiteboard-video-maker/contents/install.sh | sh
+# Installs or updates `whiteboard` from the GitHub releases of utsmannn/whiteboard-video-maker
+# with its agent skill, then runs `whiteboard setup`. Options: --help.
+#   curl -fsSL https://raw.githubusercontent.com/utsmannn/whiteboard-video-maker/main/install.sh | sh
 set -eu
 
 REPO="utsmannn/whiteboard-video-maker"
+URL="https://github.com/$REPO"
 VERSION="${WHITEBOARD_VERSION:-latest}"
 BIN_DIR="${WHITEBOARD_BIN_DIR:-$HOME/.local/bin}"
+SKILL_DIR="${WHITEBOARD_SKILL_DIR:-$HOME/.claude/skills}"
+SKILL=1
+[ "${WHITEBOARD_NO_SKILL:-}" = "1" ] && SKILL=0
 SETUP=1
 [ "${WHITEBOARD_NO_SETUP:-}" = "1" ] && SETUP=0
 
@@ -20,12 +24,13 @@ die() {
 
 usage() {
   cat <<'EOF'
-Installs or updates whiteboard from utsmannn/whiteboard-video-maker (private).
+Installs or updates whiteboard from utsmannn/whiteboard-video-maker.
 When piped into sh, pass options after `sh -s --`.
-  --version TAG   a release tag, e.g. v0.1.0 (default: the latest)    env WHITEBOARD_VERSION
-  --bin-dir DIR   where the binary goes (default: ~/.local/bin)       env WHITEBOARD_BIN_DIR
-  --no-setup      skip unpacking the renderer and downloading Chrome  env WHITEBOARD_NO_SETUP=1
-Access: a logged-in GitHub CLI, or GH_TOKEN / GITHUB_TOKEN with the repo scope.
+  --version TAG    a release tag, e.g. v0.1.0 (default: the latest)        env WHITEBOARD_VERSION
+  --bin-dir DIR    where the binary goes (default: ~/.local/bin)           env WHITEBOARD_BIN_DIR
+  --no-setup       skip unpacking the renderer and downloading Chrome      env WHITEBOARD_NO_SETUP=1
+  --skill-dir DIR  where the agent skill goes (default: ~/.claude/skills)  env WHITEBOARD_SKILL_DIR
+  --no-skill       do not install the agent skill                          env WHITEBOARD_NO_SKILL=1
 EOF
 }
 
@@ -36,8 +41,11 @@ while [ $# -gt 0 ]; do
     --bin-dir) [ $# -ge 2 ] || die "--bin-dir needs a folder"; BIN_DIR="$2"; shift 2 ;;
     --bin-dir=*) BIN_DIR="${1#*=}"; shift ;;
     --no-setup) SETUP=0; shift ;;
+    --skill-dir) [ $# -ge 2 ] || die "--skill-dir needs a folder"; SKILL_DIR="$2"; shift 2 ;;
+    --skill-dir=*) SKILL_DIR="${1#*=}"; shift ;;
+    --no-skill) SKILL=0; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) die "unknown option $1" "Options: --version TAG, --bin-dir DIR, --no-setup." ;;
+    *) die "unknown option $1" "Options: --version TAG, --bin-dir DIR, --no-setup, --skill-dir DIR, --no-skill." ;;
   esac
 done
 
@@ -47,51 +55,25 @@ for tool in tar shasum curl; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is missing" "It ships with macOS; check your PATH."
 done
 
-TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
-if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-  VIA=gh
-elif [ -n "$TOKEN" ]; then
-  VIA=token
-else
-  die "cannot reach the private repository $REPO" \
-    "Log in with \`gh auth login\` (brew install gh), or set GH_TOKEN to a token with the repo scope."
-fi
-
-api() { # api PATH -> JSON on stdout
-  if [ "$VIA" = gh ]; then gh api "$1"
-  else curl -fsSL -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/$1"
-  fi
-}
-
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/whiteboard-install.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
 step "Finding the release"
 if [ "$VERSION" = "latest" ]; then
-  api "repos/$REPO/releases/latest" > "$TMP/release.json" 2>/dev/null || die "no release found in $REPO" "Publish one with scripts/release.sh."
+  # GitHub redirects /releases/latest to the newest release's tag page.
+  TAG=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$URL/releases/latest") || die "cannot reach $URL" "Check the internet connection and try again."
+  TAG=${TAG##*/}
+  case "$TAG" in v*) ;; *) die "no release found in $REPO" "Publish one with scripts/release.sh." ;; esac
 else
-  api "repos/$REPO/releases/tags/$VERSION" > "$TMP/release.json" 2>/dev/null || die "there is no release $VERSION in $REPO"
+  case "$VERSION" in v*) TAG="$VERSION" ;; *) TAG="v$VERSION" ;; esac
 fi
-TAG=$(plutil -extract tag_name raw -o - "$TMP/release.json")
 ASSET="whiteboard-$TAG-darwin-arm64.tar.gz"
 say "  $TAG"
 
 step "Downloading $ASSET"
-if [ "$VIA" = gh ]; then
-  gh release download "$TAG" --repo "$REPO" --pattern "$ASSET" --pattern "$ASSET.sha256" --dir "$TMP"
-else
-  # Asset downloads go through the API with the asset's own URL.
-  i=0
-  while name=$(plutil -extract "assets.$i.name" raw -o - "$TMP/release.json" 2>/dev/null); do
-    case "$name" in
-      "$ASSET"|"$ASSET.sha256")
-        url=$(plutil -extract "assets.$i.url" raw -o - "$TMP/release.json")
-        curl -fsSL -H "Authorization: Bearer $TOKEN" -H "Accept: application/octet-stream" "$url" -o "$TMP/$name" ;;
-    esac
-    i=$((i + 1))
-  done
-fi
-[ -f "$TMP/$ASSET" ] && [ -f "$TMP/$ASSET.sha256" ] || die "the release $TAG has no $ASSET (or its .sha256)"
+for f in "$ASSET" "$ASSET.sha256"; do
+  curl -fsSL "$URL/releases/download/$TAG/$f" -o "$TMP/$f" || die "could not download $f" "Check that $TAG is listed at $URL/releases."
+done
 (cd "$TMP" && shasum -a 256 -c "$ASSET.sha256" >/dev/null) || die "the download does not match its checksum" "Run the script again."
 say "  checksum ok"
 
@@ -106,6 +88,14 @@ xattr -d com.apple.quarantine "$BIN_DIR/whiteboard" 2>/dev/null || true
 "$BIN_DIR/whiteboard" version >/dev/null || die "the installed binary does not start" "Remove $BIN_DIR/whiteboard and try again."
 if [ -n "$PREVIOUS" ]; then say "  replaced $PREVIOUS"; fi
 say "  $("$BIN_DIR/whiteboard" version)"
+
+# Releases before v0.1.1 carry no skill.
+if [ "$SKILL" = 1 ] && [ -f "$TMP/skills/whiteboard-video/SKILL.md" ]; then
+  step "Installing the agent skill into $SKILL_DIR/whiteboard-video"
+  mkdir -p "$SKILL_DIR"
+  rm -rf "$SKILL_DIR/whiteboard-video"
+  cp -R "$TMP/skills/whiteboard-video" "$SKILL_DIR/whiteboard-video"
+fi
 
 if [ "$SETUP" = 1 ]; then
   step "Preparing the renderer (Chrome headless shell is a 98 MB download, once)"

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: indonesia-route-map
+expected_outcome: |
+  A rendered MP4 under 30 seconds showing the Indonesia outline as a backdrop, pins at Jakarta, Denpasar and Makassar at their real positions on that outline, route arrows Jakarta to Denpasar then Denpasar to Makassar, and a closing wide shot.

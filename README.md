@@ -23,17 +23,28 @@ Rendering takes a while: on the Mac mini this was built on, a 38-second video to
 
 ## Install
 
-The repository is private, so the installer needs a logged-in GitHub CLI (`gh auth login`)
-or a `GH_TOKEN` with the `repo` scope:
-
 ```sh
-gh api -H "Accept: application/vnd.github.raw" repos/utsmannn/whiteboard-video-maker/contents/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/utsmannn/whiteboard-video-maker/main/install.sh | sh
 ```
 
 The script downloads the latest release (37 MB), verifies its checksum, installs the binary
 into `~/.local/bin` and runs `whiteboard setup`, which unpacks the renderer and downloads Chrome.
+From v0.1.1 on it also installs the agent skill into `~/.claude/skills/whiteboard-video`.
 Run it again to update. To pick a version or folder, pass options after `sh -s --`:
-`--version v0.1.0`, `--bin-dir DIR`, `--no-setup`.
+`--version v0.1.0`, `--bin-dir DIR`, `--no-setup`, `--skill-dir DIR`, `--no-skill`.
+
+## Agent skill
+
+`skills/whiteboard-video` teaches an agent to use the binary: plan the narration and the
+board, loop on `whiteboard check`, review a contact sheet, add a voice-over, and render.
+`references/patterns.md` holds four layouts that pass the gate (checklist, comparison, cycle,
+map with pins), and `evals/` the test prompts used to check the skill.
+
+The voice-over comes from ElevenLabs or Google Gemini, with the user's own API key.
+`scripts/voice.py` (Python 3, no packages) makes one clip per say line and speaks only the
+changed lines on later runs. It reads the key from `ELEVENLABS_API_KEY` or `GEMINI_API_KEY`, in
+the environment or in a `.env` file, and the skill asks the user which service to use and how
+to provide a missing key.
 
 ## Commands
 
@@ -190,6 +201,7 @@ src/engine/vector.ts    SVG and GeoJSON to strokes: transforms, simplification, 
 src/remotion/           board, ink, tools, subtitles, contact sheet
 examples/               ai-agent.json, narrated.json, peta.json
 scripts/                build-bin.sh (binary), release.sh (GitHub release), font and texture tools
+skills/whiteboard-video/ the agent skill, its reference patterns and its tests
 install.sh              installer for GitHub releases
 ```
 
