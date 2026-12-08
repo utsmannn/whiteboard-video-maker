@@ -267,12 +267,10 @@ SPEAK = {"elevenlabs": speak_elevenlabs, "gemini": speak_gemini}
 
 
 def whiteboard_bin():
-    exe = shutil.which("whiteboard")
-    fallback = os.path.expanduser("~/.local/bin/whiteboard")
-    if not exe and os.access(fallback, os.X_OK):
-        exe = fallback
+    own = os.path.expanduser("~/.cache/whiteboard/bin/whiteboard")
+    exe = own if os.access(own, os.X_OK) else shutil.which("whiteboard")
     if not exe:
-        raise Fail(3, "the whiteboard binary is not on PATH", "Install it as the skill's Setup describes.")
+        raise Fail(3, "the whiteboard binary is not in ~/.cache/whiteboard/bin or on PATH", "Install it as the skill's Setup describes.")
     return [exe]
 
 

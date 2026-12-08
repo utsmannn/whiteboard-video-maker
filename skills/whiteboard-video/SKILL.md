@@ -17,20 +17,23 @@ of the work is planning the board, then looping on `whiteboard check` until it p
 
 ## Setup
 
-Run `whiteboard version`. If the command is not found, or it reports an older version than
-the `VERSION` in `scripts/install-whiteboard.sh` (in this skill's folder), tell the user what
-installing involves and ask before you install anything:
+The skill keeps its own copy of the binary at `~/.cache/whiteboard/bin/whiteboard`, next to
+the renderer it unpacks, and nothing goes on the PATH. Call it by that full path, as in
+`~/.cache/whiteboard/bin/whiteboard check scene.json`; the rest of this skill writes
+`whiteboard` for short.
 
-- the `whiteboard` binary from the project's GitHub releases, a 37 MB download into
-  `~/.local/bin`;
-- Chrome headless shell, which the binary then downloads from Google once, 98 MB into
-  `~/.cache/whiteboard`.
+Run `~/.cache/whiteboard/bin/whiteboard version`. If the file is missing, or it reports an older
+version than the `VERSION` in `scripts/install-whiteboard.sh` (in this skill's folder), tell the
+user what installing involves and ask before you install anything:
 
-With their OK, run `sh <skill folder>/scripts/install-whiteboard.sh`. It downloads the release
-pinned in the script and installs nothing unless the file matches the SHA-256 written there.
-If `whiteboard` is still not found afterwards, `~/.local/bin` is not on your PATH: run
-`export PATH="$HOME/.local/bin:$PATH"` in the same command as each `whiteboard` call. The binary
-runs on macOS with Apple silicon only; on anything else the script stops, and you tell the user.
+- the `whiteboard` binary from the project's GitHub releases, a 37 MB download;
+- Chrome headless shell, which the binary uses to draw the frames and downloads from Google
+  once, 98 MB.
+
+Both go into `~/.cache/whiteboard`. With their OK, run
+`sh <skill folder>/scripts/install-whiteboard.sh`. It downloads the release pinned in the script
+and installs nothing unless the file matches the SHA-256 written there. The binary runs on macOS
+with Apple silicon only; on anything else the script stops, and you tell the user.
 
 Then read the scene format. `whiteboard spec` lists every field with its type, range and
 default, plus the narration steps and the gate's codes. The binary prints it from the same

@@ -1,8 +1,9 @@
 #!/bin/sh
 # Installs the whiteboard binary this skill was written for. It downloads the release pinned
 # below from GitHub and installs nothing unless the file matches the SHA-256 pinned below.
+# The binary goes next to its renderer cache, off the PATH; the agent calls it by its full path.
 # Usage: sh install-whiteboard.sh [--bin-dir DIR] [--no-setup]
-#   --bin-dir DIR  where the binary goes (default: ~/.local/bin)
+#   --bin-dir DIR  where the binary goes (default: ~/.cache/whiteboard/bin)
 #   --no-setup     skip `whiteboard setup` (unpacking the renderer, downloading Chrome headless shell)
 set -eu
 
@@ -10,7 +11,7 @@ VERSION="v0.1.1"
 SHA256="44264b88a12ff41a7dd77dd962ee3c6772d330e2153a5b4a90000529bf5c4913"
 RELEASES="https://github.com/utsmannn/whiteboard-video-maker/releases/download"
 
-BIN_DIR="$HOME/.local/bin"
+BIN_DIR="$HOME/.cache/whiteboard/bin"
 SETUP=1
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -49,8 +50,4 @@ xattr -d com.apple.quarantine "$BIN_DIR/whiteboard" 2>/dev/null || true
 if [ "$SETUP" = 1 ]; then
   "$BIN_DIR/whiteboard" setup
 fi
-
-case ":$PATH:" in
-  *":$BIN_DIR:"*) ;;
-  *) echo "$BIN_DIR is not on PATH: call $BIN_DIR/whiteboard, or run export PATH=\"$BIN_DIR:\$PATH\" first." ;;
-esac
+echo "Installed $BIN_DIR/whiteboard"

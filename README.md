@@ -30,8 +30,9 @@ npx skills add utsmannn/whiteboard-video-maker
 ```
 
 When the `whiteboard` binary is missing, the skill asks before installing it, then downloads
-the release pinned in `scripts/install-whiteboard.sh` and checks it against the SHA-256 written
-there. To install or update the binary yourself:
+the release pinned in `scripts/install-whiteboard.sh`, checks it against the SHA-256 written
+there and puts it in `~/.cache/whiteboard/bin`. It stays off the PATH, because the agent calls
+it by its full path. To install or update the binary yourself, for use in a terminal:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/utsmannn/whiteboard-video-maker/main/install.sh | sh
