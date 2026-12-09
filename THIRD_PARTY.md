@@ -12,4 +12,6 @@ The skill contains, or has npm and Remotion install, the following.
 | Chrome headless shell 149 | downloaded by Remotion from Google's Chrome for Testing | rendering frames | [Chromium licenses](https://www.chromium.org/chromium-projects/) |
 | EMS single-line fonts (via [hersheytext](https://github.com/techninja/hersheytext)) | in the site and the CLI | handwriting | SIL Open Font License 1.1 |
 | Hershey fonts (via hersheytext) | in the site and the CLI | handwriting | public domain |
+| ArabicLine, single-line strokes traced from [Noto Sans Arabic](https://github.com/notofonts/arabic) Thin | in the site and the CLI | Arabic and Persian handwriting | SIL Open Font License 1.1 |
+| [HarfBuzz](https://github.com/harfbuzz/harfbuzzjs) (harfbuzzjs) | development only, to build ArabicLine | Arabic shaping | MIT |
 | [Natural Earth](https://www.naturalearthdata.com) 1:50m countries | Indonesia outline in `whiteboard example peta` | map example | public domain |

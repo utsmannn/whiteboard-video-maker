@@ -25,6 +25,7 @@
   "devDependencies": {
     "@types/react": "^19.3.3",
     "esbuild": "^0.28.1",
+    "harfbuzzjs": "^1.6.4",
     "typescript": "^7.0.2"
   }
 }

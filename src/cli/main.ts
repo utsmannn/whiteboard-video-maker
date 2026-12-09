@@ -9,7 +9,8 @@ import peta from "../../examples/peta.json";
 import { FONTS } from "../engine/font";
 import { Issue, Report, clipPath, gate } from "../engine/gate";
 import { numberClips } from "../engine/narration";
-import { AUDIO_EXTS } from "../engine/spec";
+import { AUDIO_EXTS, MAX_PIECES } from "../engine/spec";
+import { DETAIL, Detail, Mode, decodePng, guessMode, imageSize, sketch } from "../trace/image";
 import { Cue, formatTime, parseTime } from "../engine/time";
 import { Scene, Timeline } from "../engine/timeline";
 import { FlagSpec, Parsed, UsageError, num, parse, suggest } from "./args";
@@ -300,6 +301,60 @@ const COMMANDS: Record<string, Command> = {
       const { sheet } = await import("./render");
       const res = await sheet({ scene: r.scene, times, cols, cellWidth: width, output });
       emit(ctx, { ok: true, command: "sheet", output, times: times.map((t) => +t.toFixed(2)), width: res.width, height: res.height }, () => `wrote ${output} (${times.length} moments: ${times.map((t) => formatTime(t)).join(", ")})`);
+      return 0;
+    },
+  },
+
+  trace: {
+    usage: "trace <picture> [--mode auto|lines|edges|fill] [--detail low|medium|high] [--max n] [-o sketch.svg]",
+    doc: "Turn a picture (PNG, JPEG, WebP, GIF or SVG) into a simple line sketch: an SVG of strokes to draw with a path action's file. lines follows the middle of drawn lines, edges draws what a photo or a coloured drawing shows (a face, an object), fill traces the outline of solid shapes; auto picks one.",
+    flags: {
+      mode: { value: true, doc: "auto (default), lines, edges or fill." },
+      detail: { value: true, doc: "low, medium (default) or high: how much of the picture the sketch keeps." },
+      max: { value: true, doc: "At most this many strokes, the longest ones. Default: 60, 140 or 280 by detail." },
+      output: { value: true, short: "o", doc: "Output SVG. Default <picture>-sketch.svg." },
+    },
+    async run(p, ctx) {
+      const arg = p.positional[0];
+      if (!arg) throw new UsageError("which picture? give the path of a PNG, JPEG, WebP, GIF or SVG file");
+      const path = resolve(arg);
+      if (!existsSync(path)) throw new UsageError(`no such file: ${arg}`);
+      const mode = (p.flags.mode as string) ?? "auto";
+      if (!["auto", "lines", "edges", "fill"].includes(mode)) throw new UsageError(`--mode ${mode}: use auto, lines, edges or fill`);
+      const detail = ((p.flags.detail as string) ?? "medium") as Detail;
+      if (!(detail in DETAIL)) throw new UsageError(`--detail ${detail}: use low, medium or high`);
+      const max = num(p.flags, "max", 1, MAX_PIECES, true);
+      const buf = readFileSync(path);
+      const size = imageSize(buf);
+      if (!size) throw new UsageError(`${arg} is not a PNG, JPEG, WebP, GIF or SVG file, or its size cannot be read`);
+      const k = DETAIL[detail].size / Math.max(size.w, size.h);
+      const [w, h] = [size.w, size.h].map((v) => Math.max(2, Math.round((v * k) / 2) * 2));
+      const types: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".svg": "image/svg+xml" };
+      const type = types[extname(path).toLowerCase()] ?? (buf.toString("utf8", 0, 512).includes("<svg") ? "image/svg+xml" : "image/png");
+      const tmp = mkdtempSync(join(tmpdir(), "whiteboard-trace-"));
+      try {
+        ctx.log(`reading ${basename(path)} at ${w}x${h}`);
+        const { picture } = await import("./render");
+        await picture({ src: `data:${type};base64,${buf.toString("base64")}`, width: w, height: h, output: join(tmp, "picture.png") });
+        const gray = decodePng(readFileSync(join(tmp, "picture.png")));
+        const used = mode === "auto" ? guessMode(gray) : (mode as Mode);
+        const strokes = sketch(gray, used, detail, max);
+        if (!strokes.length) throw new RuntimeError(`found no lines in ${arg}`, "Try another --mode, or a picture with more contrast.");
+        const output = outPath(p.flags, join(dirname(path), `${basename(path, extname(path))}-sketch.svg`));
+        const d = (pts: number[][]) => "M" + pts.map((q) => `${+q[0].toFixed(1)} ${+q[1].toFixed(1)}`).join(" L");
+        writeFileSync(output, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">\n${strokes.map((s) => `<path d="${d(s)}" fill="none" stroke="black"/>`).join("\n")}\n</svg>\n`);
+        const length = strokes.reduce((t, s) => t + s.reduce((u, q, i) => (i ? u + Math.hypot(q[0] - s[i - 1][0], q[1] - s[i - 1][1]) : 0), 0), 0);
+        emit(ctx, { ok: true, command: "trace", output, mode: used, detail, strokes: strokes.length, width: w, height: h, length: Math.round(length) }, () =>
+          [
+            `wrote ${output} (${used}, ${strokes.length} strokes, ${w}x${h})`,
+            `  draw it: {"type": "path", "file": "${basename(output)}", "x": 0, "y": 0, "w": ${w}}`,
+            `  at w ${w} the hand needs about ${Math.round(length / 1300 + strokes.length * 0.25)} s; set dur to fit it to the narration`,
+          ].join("\n"),
+        );
+      } finally {
+        if (process.env.WHITEBOARD_DEBUG) ctx.log(`kept ${tmp}`);
+        else rmSync(tmp, { recursive: true, force: true });
+      }
       return 0;
     },
   },

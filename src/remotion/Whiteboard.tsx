@@ -95,6 +95,9 @@ export const WhiteboardFrame: React.FC<{ tl: Timeline; t: number; fps: number }>
   );
 };
 
+// Seconds in each file; an offset leaves room for the whole span, and longer spans loop.
+const SOUNDS = { write: { src: "marker.wav", seconds: 6 }, line: { src: "line.wav", seconds: 4 } };
+
 const MarkerSounds: React.FC<{ tl: Timeline }> = ({ tl }) => {
   const { fps } = useVideoConfig();
   const r = rng(7);
@@ -103,14 +106,19 @@ const MarkerSounds: React.FC<{ tl: Timeline }> = ({ tl }) => {
       {tl.sounds.map((s, i) => {
         const from = Math.round(s.t0 * fps);
         const dur = Math.max(2, Math.round((s.t1 - s.t0) * fps));
-        const offset = Math.floor(r() * 120);
+        const file = SOUNDS[s.kind];
+        const room = Math.floor(file.seconds * fps) - dur;
+        const offset = room > 0 ? Math.floor(r() * room) : 0;
         const gain = 0.45 + r() * 0.15;
+        const fade = Math.min(2, dur / 2 - 0.01);
         return (
           <Sequence key={i} from={from} durationInFrames={dur} layout="none">
             <Audio
-              src={staticFile("marker.wav")}
+              src={staticFile(file.src)}
               trimBefore={offset}
-              volume={(f) => interpolate(f, [0, 2, dur - 2, dur], [0, gain, gain, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })}
+              loop={room <= 0}
+              loopVolumeCurveBehavior="extend"
+              volume={(f) => interpolate(f, [0, fade, dur - fade, dur], [0, gain, gain, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })}
             />
           </Sequence>
         );

@@ -61,10 +61,11 @@ const COMMON: Record<string, Field> = {
     doc: "A narration line spoken as this action starts. Exported by `whiteboard narration` for voice-over, shown as a subtitle when narration.captions is true. The next say line waits for this one to finish; until narration.clips or narration.subtitles give real timings, its length is estimated.",
   },
   gap: num(0, 10, "Seconds of stillness after this action.", { default: 0.35 }),
-  speed: num(0.25, 4, "Hand speed multiplier for this action.", { default: 1 }),
+  speed: num(0.25, 10, "Hand speed multiplier for this action: 2 draws it in half the time, pen lifts included.", { default: 1 }),
+  dur: num(0.2, 120, "Seconds the strokes take, from the first touch to the last lift. Overrides speed and handSpeed: use it to keep a big map or a hatching short."),
 };
 const pick = (...keys: string[]) => Object.fromEntries(keys.map((k) => [k, COMMON[k]]));
-const DRAW = pick("id", "color", "width", "at", "say", "gap", "speed");
+const DRAW = pick("id", "color", "width", "at", "say", "gap", "speed", "dur");
 
 /** oneOf: exactly one of these field groups. anyOf: at least one of these fields. */
 export type ActionSpec = { doc: string; fields: Record<string, Field>; oneOf?: string[][]; anyOf?: string[] };
@@ -240,7 +241,7 @@ export const STYLE: Record<string, Field> = {
   messiness: num(0, 1, "0 = typeset letters, 1 = loose hand.", { default: 0.8 }),
   wear: num(0, 1, "0 = brand-new board, 1 = used daily (grain, eraser swirls, ghost writing).", { default: 0.6 }),
   workZoom: num(0.5, 3, "Zoom the camera settles at when it moves to new work.", { default: 1.35 }),
-  handSpeed: num(0.25, 4, "Hand speed for the whole video.", { default: 1 }),
+  handSpeed: num(0.25, 4, "Hand speed for the whole video, multiplied with each action's speed.", { default: 1 }),
 };
 
 export const VIDEO: Record<string, Field> = {
@@ -317,6 +318,7 @@ export const CODES: Record<string, { severity: "error" | "warning"; doc: string 
   "shape.unknown": { severity: "error", doc: "path.shape names a shape that is not in the scene's shapes." },
   "text.empty": { severity: "error", doc: "Blank text." },
   "text.glyph_missing": { severity: "error", doc: "The font has no glyph for a character; the hint gives a replacement." },
+  "text.marks_dropped": { severity: "warning", doc: "Arabic vowel marks (harakat) in the text are not written." },
   "text.too_many_lines": { severity: "error", doc: "More than 8 lines in one write (3 in an annotate)." },
   "text.long_line": { severity: "warning", doc: "A line over 40 characters (24 in an annotate)." },
   "id.duplicate": { severity: "error", doc: "Two actions share an id." },

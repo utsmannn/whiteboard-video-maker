@@ -30,7 +30,7 @@ write the command out each time, or make a wrapper in the working folder and cal
 printf '#!/bin/sh\nexec node "%s" "$@"\n' "<skill folder>/scripts/whiteboard.mjs" > wb && chmod +x wb
 ```
 
-Rendering (`still`, `sheet` and `render`) also needs Remotion and the Chrome headless shell that
+Rendering (`still`, `sheet` and `render`) and tracing a picture (`trace`) also need Remotion and the Chrome headless shell that
 Remotion downloads. Run `whiteboard version` (add `--json` for fields). It changes nothing and
 reports the Remotion it would use and whether rendering is ready. It uses a Remotion already on
 the machine when that one can open the skill's pre-built site: in the current project, in the
@@ -57,29 +57,35 @@ guessing field names.
 
 ## Workflow
 
-1. Plan the video: the spoken lines (or a list of beats) and a rough layout. See "Designing
+1. Ask which format the video is for, unless the user said, because the layout depends on
+   it: landscape 16:9 (1920x1080, for YouTube or slides), vertical 9:16 (1080x1920, for Reels,
+   TikTok or Shorts), square 1:1 (1080x1080) or 4:5 (1080x1350, for a feed post). Set
+   `video.width` and `video.height` to match. Ask in the same message as the voice-over
+   question below.
+2. Plan the video: the spoken lines (or a list of beats) and a rough layout. See "Designing
    the board", and for a story that moves across a map, the map tour in
    `references/patterns.md`. Agree on the length with the user before building anything long:
-   rendering takes about ten times the video's length. If the user wants a voice-over, settle the voice service and its API key first
-   (see "Voice-over"), so they can sort out a key while you work.
-2. Write `scene.json` in a folder of its own, since the video and any voice clips go next to
+   rendering takes about ten times the video's length. If the user wants a voice-over, settle
+   the voice service and its API key first (see "Voice-over"), so they can sort out a key while
+   you work.
+3. Write `scene.json` in a folder of its own, since the video and any voice clips go next to
    it. To start from something that works, use `whiteboard example narrated` (a narrated
    diagram), `whiteboard example peta` (a map of Indonesia with pins) or a pattern from
    `references/patterns.md`.
-3. Run `whiteboard check scene.json` until it exits 0. Apply each fix as written: when the
+4. Run `whiteboard check scene.json` until it exits 0. Apply each fix as written: when the
    hint says `w 200 → 629`, use 629. Some overlap hints only name the two drawings; then move
    one of them clear by the size of the overlap plus about 50 px. Warnings do not block a
    render, but read them, because `text.long_line` and `text.small_in_final_shot` usually point
    at something a viewer will notice. When the video ends on an overview, such as a whole map,
    `text.small_in_final_shot` on every note is expected.
-4. Run `whiteboard sheet scene.json` and look at the image it writes (`scene-sheet.png`).
+5. Run `whiteboard sheet scene.json` and look at the image it writes (`scene-sheet.png`).
    The gate checks geometry, not meaning, so this is where you catch a confusing order, a
    lopsided board, a label on the wrong thing, or a last frame that cuts drawings off.
    `whiteboard still scene.json --at end` shows a single frame, and `--at action:7` shows the
    moment action 7 finishes.
-5. If the video has a voice-over, add it now (see "Voice-over"), then check and look at a
+6. If the video has a voice-over, add it now (see "Voice-over"), then check and look at a
    sheet again, because real clip lengths shift the timing.
-6. Render with `whiteboard render scene.json -o video.mp4` (see "Rendering").
+7. Render with `whiteboard render scene.json -o video.mp4` (see "Rendering").
 
 Every command uses the same exit codes: 0 ok, 1 the gate refused the scene (fix it and
 retry), 2 a wrong command or flag (the message names it), 3 a runtime problem such as
@@ -108,9 +114,10 @@ Budget the length before you write the scene:
 - Speech runs at 150 words per minute by default, but marker swaps and camera moves add time
   between lines, so plan about 55 to 60 words for 30 seconds.
 - A silent scene of 10 to 13 actions runs 20 to 30 seconds.
-- Large outlines take a while: the Indonesia map draws in about 10 seconds. Every separate
-  piece of a path costs a pen lift of about a third of a second, and `speed` barely changes
-  that, so draw icon details such as sun rays or raindrops as one stroke where you can.
+- Large outlines take a while: the Indonesia map draws in about 10 seconds, and every separate
+  piece of a path costs a pen lift of about a third of a second. `"dur": 5` on any drawing fits
+  all its strokes and lifts into 5 seconds, and `speed` divides its time (`"speed": 2` takes
+  half). Use `dur` on maps, hatching and traced sketches that would otherwise drag.
 - After the last action whiteboard holds the frame for 2.5 seconds; `video.end` sets an exact
   length instead.
 - `whiteboard plan scene.json` prints when every action starts and ends.
@@ -119,6 +126,12 @@ Lay the board out the way people read a page, left to right and top to bottom, s
 moves forward instead of back and forth. At the default work zoom (1.35) a 1920x1080 frame
 shows about 1420 x 800 board px. The camera pans to new work by itself, so the board can be
 larger than one frame, but keep things the viewer should compare within one frame.
+
+A vertical 1080x1920 frame shows about 800 x 1420 board px at the work zoom, so stack the
+board top to bottom: a flow runs downwards and a comparison goes one above the other. A layout
+built for landscape fails there, because the camera has to back away to fit it and the text
+gets too small. The text gate measures against the frame height, so vertical text needs size
+28 or more at the work zoom. A square frame shows about 800 x 800.
 
 The automatic camera moves only when a new drawing would land outside the frame or at its edge,
 so it never zooms in on small work that is already in view. To go close, use a `camera` action;
@@ -142,6 +155,11 @@ wide shot at zoom 0.4 needs size 55. Keep
 lines under 40 characters (24 in an `annotate`) and a `write` under 8 lines, since a board is
 read at a glance. The handwriting blurs a few characters (1 and l, rn and m, 0 and O), so keep
 them out of short codes and passwords, and read every word back on the sheet.
+
+Arabic and Persian text is written right to left in a single-line Arabic hand, whatever font
+is set. Letters join, lam and alef form their ligature, the dots go on after each joined
+stretch, and Latin words or numbers inside the line stay left to right. `size` is the height
+of alef. Vowel marks (harakat) are left out, with a warning.
 
 The fonts have no bullet character (•), so start list items with "- ". A list can be one
 `write` with `\n` between its lines. When each item has its own say line, give each its own
@@ -179,6 +197,18 @@ its `M` commands, or save it as an `.svg` file and use `file`, which has no cap.
 `whiteboard example peta` holds a simplified outline of the 17 biggest islands (Bali
 included; Lombok and smaller islands are left out) and a pin shape, and
 `references/patterns.md` shows how to turn longitude and latitude into board coordinates.
+
+For a drawing of something real, such as a face, an animal or an object, trace a picture:
+`whiteboard trace face.jpg -o face.svg` writes an SVG of simple strokes, and
+`{"type": "path", "file": "face.svg", "x": 0, "y": 0, "h": 500, "dur": 6}` draws it. It reads
+PNG, JPEG, WebP, GIF and SVG.
+
+- `--mode edges` draws what a photo or a coloured illustration shows, `lines` follows line art,
+  and `fill` traces the outline of solid shapes such as a logo. `auto`, the default, picks one.
+- `--detail low` keeps only the main lines and suits faces and photos; `high` keeps more.
+- Crop the picture to the subject on a plain background first. A busy photo gives a scribble,
+  so look at the result with `still` before building on it.
+- Use a picture the user supplied or may use: tracing a picture does not change who owns it.
 
 ## Voice-over
 

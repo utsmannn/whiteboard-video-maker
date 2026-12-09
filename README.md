@@ -65,6 +65,7 @@ than paste it in the chat.
 | `still <scene> --at end\|12.5\|cue:3\|action:7` | Renders one frame. |
 | `sheet <scene> [--count 9 \| --every 5s \| --times ...]` | A grid of moments, each labelled with its time and action. |
 | `render <scene> [-o out.mp4] [--no-sound] [--captions\|--no-captions] [--from t --to t]` | Runs the gate, then renders an H.264 MP4. |
+| `trace <picture> [--mode auto\|lines\|edges\|fill] [--detail low\|medium\|high]` | Turns a PNG, JPEG, WebP, GIF or SVG into an SVG of simple strokes for `path`: a face, an animal, an object. |
 | `spec [action]` | The full scene format, printed from the same tables the gate checks against. |
 | `version` | Whether rendering is ready: the Remotion it would use, or why it passed one over. Changes nothing. |
 | `setup` | Gets rendering ready: tries a Remotion already installed, installs the pinned one if needed, and has Remotion download Chrome. |
@@ -107,8 +108,9 @@ fall outside the frame.
 | `camera` | `focus, zoom?, dur?` | for a specific shot only, such as a closing wide shot |
 | `stop` | `dur, freeze?` | holds for seconds or minutes (`"2m"`, `"1:30"`), up to 30 minutes; `freeze` holds the camera dead still |
 
-Fields any action can carry: `id`, `color`, `width`, `gap`, `speed`, `at` (start no earlier
-than this time, which may be `"cue:3"`) and `say` (a narration line). `whiteboard spec` has
+Fields any drawing can carry: `id`, `color`, `width`, `gap`, `speed` (2 draws in half the
+time, pen lifts included), `dur` (the seconds all its strokes take, which overrides `speed`),
+`at` (start no earlier than this time, which may be `"cue:3"`) and `say` (a narration line). `whiteboard spec` has
 every field with its type, range and default.
 
 ## Shapes and maps
@@ -145,6 +147,31 @@ works well: the main islands read clearly and the small ones drop out. Without a
 (133 islands) the map turns into specks and takes 48 seconds to draw, and the gate warns with
 `path.slow`. `whiteboard example peta` prints a ready scene: the map stored as a `shape`, with
 pins, labels and a route.
+
+### Sketches from pictures
+
+`whiteboard trace` turns a picture into strokes, simplified the way a map is: a few long lines
+instead of every detail. `--mode edges` finds the edges in a photo or a coloured illustration
+(Canny edge detection on each colour channel), `lines` takes the centre line of line art, and
+`fill` the outline of solid shapes; `auto` picks from the picture's colours. `--detail low`,
+`medium` or `high` sets the working size, the blur and how many strokes stay (60, 140 or 280,
+longest first). Chrome reads the picture, so `trace` needs rendering set up.
+
+```sh
+whiteboard trace face.jpg --detail low -o face.svg
+```
+
+```json
+{ "type": "path", "file": "face.svg", "x": 0, "y": 0, "h": 500, "dur": 6 }
+```
+
+## Arabic and Persian
+
+Text with Arabic letters is written right to left in ArabicLine, a single-line hand made from
+Noto Sans Arabic Thin, whatever font the scene sets. Letters take their joining forms, lam and
+alef become one ligature, each joined stretch is written before its dots, and Latin words and
+numbers in the line keep their own order. `size` is the height of alef. Vowel marks are left
+out.
 
 ## Narration and subtitles
 
@@ -197,6 +224,19 @@ skill ships 18 of them from the `hersheytext` package (EMS fonts under SIL OFL, 
 in the public domain), with `EMSTech` as the default. `npm run fonts:preview` renders all of them
 to `out/fonts.png`. To add your own, put a single-line SVG font in `fonts/` and run `npm run fonts`.
 
+No open single-line Arabic font exists, so `scripts/build-arabic.mjs` makes one: it shapes every
+letter in each joining form with HarfBuzz (`harfbuzzjs`, a dev dependency), fills the outline
+into a bitmap and thins it to its centre line with the same tracer `whiteboard trace` uses.
+`src/fonts/Arabic.json` comes from
+[Noto Sans Arabic Thin](https://github.com/notofonts/arabic):
+
+```sh
+node scripts/build-arabic.mjs NotoSansArabic-Thin.ttf
+```
+
+The marker sounds are `public/marker.wav`, a scribble used for writing, and `public/line.wav`,
+a steady drag for lines and shapes that `scripts/make-sounds.mjs` synthesises.
+
 ### Layout
 
 ```
@@ -207,9 +247,11 @@ src/engine/timeline.ts  scene to timeline: strokes, marker path, camera, pointer
 src/engine/runtime.ts   per-frame evaluation: camera, marker
 src/engine/narration.ts matching say lines to cues, splitting subtitles into pages
 src/engine/vector.ts    SVG and GeoJSON to strokes: transforms, simplification, placement
+src/engine/font.ts      handwriting layout, Arabic joining and right-to-left lines
+src/trace/              bitmap to strokes (centre lines, outlines) and picture to sketch
 src/remotion/           board, ink, tools, subtitles, contact sheet
 examples/               ai-agent.json, narrated.json, peta.json
-scripts/                build-skill.mjs (the skill's built files), font and texture tools
+scripts/                build-skill.mjs (the skill's built files), font, sound and texture tools
 skills/whiteboard-video/ the agent skill: SKILL.md, references, scripts (whiteboard.mjs, voice.py),
                         site/ (built), remotion/ (the pinned renderer and its lockfile)
 evals/whiteboard-video/  test prompts and graders for the skill

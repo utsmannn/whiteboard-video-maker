@@ -39,6 +39,8 @@ type Common = Base & {
   gap?: number;
   /** Speed multiplier for the hand. */
   speed?: number;
+  /** Seconds the strokes take; overrides speed. */
+  dur?: number;
 };
 
 export type Side = "auto" | "top" | "bottom" | "left" | "right" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
@@ -80,6 +82,8 @@ export type PenSeg =
 export type CamMove = { t0: number; t1: number; from: Cam; to: Cam };
 export type PointerGesture = { t0: number; t1: number; target: Pt };
 export type Span = { t0: number; t1: number };
+/** Text scribbles; a line is one steady drag per stroke. */
+export type Sound = Span & { kind: "write" | "line" };
 
 /** What one drawing action left on the board, for the gate's layout checks. */
 export type Element = Inked & {
@@ -164,7 +168,7 @@ export type Timeline = {
   cams: CamMove[];
   cam0: Cam;
   pointers: PointerGesture[];
-  sounds: Span[];
+  sounds: Sound[];
   /** Spans where the camera holds dead still (stop with freeze). */
   freezes: Span[];
   /** Narration lines, in video time. */
@@ -263,7 +267,7 @@ export function compile(scene: Scene, opt: CompileOptions = {}): Timeline {
   const pen: PenSeg[] = [];
   const cams: CamMove[] = [];
   const pointers: PointerGesture[] = [];
-  const sounds: Span[] = [];
+  const sounds: Sound[] = [];
   const freezes: Span[] = [];
   const named: Record<string, Rect> = {};
   const namedIndex: Record<string, number> = {};
@@ -412,19 +416,18 @@ export function compile(scene: Scene, opt: CompileOptions = {}): Timeline {
     // Drawing actions: each yields one or more parts, drawn in order.
     const color = colorOf(a.color) ?? penColor;
     const width = a.width ?? penWidth ?? 6;
-    const hand = (a.speed ?? 1) * style.handSpeed;
     const parts: Part[] = [];
     const els: Omit<Element, "index" | "type" | "zoom">[] = [];
     let context: Rect[] = [];
     let mark: Rect | undefined;
     const textWidth = (size: number) => a.width ?? clamp(size * 0.085, 3.5, 11);
-    const shapePart = (polys: Pt[][], speed: number) => parts.push({ polys, text: false, width, speed: speed * hand });
+    const shapePart = (polys: Pt[][], speed: number) => parts.push({ polys, text: false, width, speed });
 
     switch (a.type) {
       case "write": {
         const lay = layoutText(a.text, { x: a.x, y: a.y, size: a.size, align: a.align ?? "center", font: a.font ?? style.font, messiness: style.messiness, seed });
         const w = textWidth(a.size);
-        parts.push({ polys: lay.strokes, text: true, width: w, speed: a.size * 30 * hand, letter: a.size });
+        parts.push({ polys: lay.strokes, text: true, width: w, speed: a.size * 30, letter: a.size });
         mark = lay.box;
         els.push({ id: a.id, kind: "text", polys: lay.strokes, box: lay.bounds, markBox: lay.box, width: w, size: a.size, text: a.text, related: [] });
         break;
@@ -529,7 +532,7 @@ export function compile(scene: Scene, opt: CompileOptions = {}): Timeline {
           if (cost === 0) break;
         }
         const c = chosen!;
-        parts.push({ polys: c.polys, text: true, width: w, speed: size * 30 * hand, letter: size });
+        parts.push({ polys: c.polys, text: true, width: w, speed: size * 30, letter: size });
         shapePart(c.arrow, 1700);
         mark = c.box;
         context = [T];
@@ -566,30 +569,41 @@ export function compile(scene: Scene, opt: CompileOptions = {}): Timeline {
     const travel = tip === null ? 0.55 : clamp(0.12 + dist(tip, first) / 2200, 0.12, 0.6);
     let tt = penTo(first, Math.max(t, drawStart - travel), travel);
 
-    let soundStart = tt;
+    // Timings at hand speed 1, then scaled as one: dur fits them, speed divides them.
     const all = parts.flatMap((p) => p.polys.map((pts) => ({ pts, p })));
-    all.forEach(({ pts, p }, i) => {
+    const plan = all.map(({ pts, p }, i) => {
       const cum = cumulative(pts);
       const len = cum[cum.length - 1];
-      const d = Math.max(p.text ? 0.05 : 0.18, len / p.speed);
+      const next = all[i + 1];
+      let hop = 0;
+      if (next) {
+        const gap = dist(pts[pts.length - 1], next.pts[0]);
+        hop = p.text && next.p === p ? clamp(0.025 + gap / (p.letter! * 35), 0.025, 0.25) : clamp(0.08 + gap / 2500, 0.08, 0.3);
+      }
+      return { pts, p, cum, len, d: Math.max(p.text ? 0.05 : 0.18, len / p.speed), hop };
+    });
+    const natural = plan.reduce((sum, s) => sum + s.d + s.hop, 0);
+    const k = a.dur !== undefined ? a.dur / natural : 1 / ((a.speed ?? 1) * style.handSpeed);
+
+    let soundStart = tt;
+    plan.forEach(({ pts, p, cum, len, d, hop }, i) => {
+      d *= k;
       strokes.push({ pts, cum, len, t0: tt, t1: tt + d, color, width: p.width, text: p.text });
       pen.push({ t0: tt, t1: tt + d, kind: "draw", stroke: strokes.length - 1 });
       tt += d;
       tip = pts[pts.length - 1];
-      const next = all[i + 1];
+      const next = plan[i + 1];
       if (next) {
-        const hop = dist(tip, next.pts[0]);
-        const sameWord = p.text && next.p === p;
-        const hopDur = sameWord ? clamp(0.025 + hop / (p.letter! * 35), 0.025, 0.25) : clamp(0.08 + hop / 2500, 0.08, 0.3);
-        // A hop longer than a letter gap is a lift the ear can hear: end the scratch sound there.
-        if (hopDur > 0.12) {
-          sounds.push({ t0: soundStart, t1: tt });
+        const hopDur = hop * k;
+        // A lift longer than a letter gap is audible, and every lift ends a line's drag.
+        if (!p.text || !next.p.text || hopDur > 0.12) {
+          sounds.push({ t0: soundStart, t1: tt, kind: p.text ? "write" : "line" });
           soundStart = tt + hopDur;
         }
         tt = penTo(next.pts[0], tt, hopDur);
       }
     });
-    sounds.push({ t0: soundStart, t1: tt });
+    sounds.push({ t0: soundStart, t1: tt, kind: plan[plan.length - 1].p.text ? "write" : "line" });
     beat(tt, a.id);
     t = tt + (a.gap ?? 0.35);
   }

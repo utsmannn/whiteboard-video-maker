@@ -51,6 +51,16 @@ export async function sheet(o: { scene: Scene; times: number[]; cols: number; ce
   });
 }
 
+/** Renders an image file (any format Chrome reads, SVG included) on white. */
+export async function picture(o: { src: string; width: number; height: number; output: string }) {
+  const { rm, r, common } = setup();
+  return explain(rm, async () => {
+    const inputProps = { src: o.src, width: o.width, height: o.height };
+    const composition = await r.selectComposition({ ...common, id: "Picture", inputProps });
+    await r.renderStill({ ...common, composition, inputProps, frame: 0, output: o.output, imageFormat: "png", overwrite: true });
+  });
+}
+
 export type VideoOptions = {
   scene: Scene;
   output: string;

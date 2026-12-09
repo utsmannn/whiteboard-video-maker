@@ -1,7 +1,7 @@
 // The gate: a scene is rendered only if it passes. Every refusal names the action, the
 // field and a concrete fix, because the reader is usually an agent that will retry.
 import { containsPt, strokesTouch, textGap } from "./collide";
-import { FONTS } from "./font";
+import { ARABIC_MARKS, FONTS, canWrite } from "./font";
 import { Rect, boundsOf, center, grow } from "./geometry";
 import { alignSays, numberClips } from "./narration";
 import {
@@ -557,7 +557,8 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
     const fontName = a.font ?? style.font;
     const font = FONTS[fontName];
     if (!font) return;
-    const missing = [...new Set([...a.text].filter((ch) => ch !== "\n" && !(ch in font.glyphs)))];
+    const missing = [...new Set([...a.text].filter((ch) => ch !== "\n" && !canWrite(fontName, ch)))];
+    if (ARABIC_MARKS.test(a.text)) warn("text.marks_dropped", `${p}: Arabic vowel marks (harakat) are left out of the handwriting.`, { path: p, action: i, hint: "Fine for most text; remove them to silence this." });
     if (missing.length) {
       const swaps = missing.map((ch) => (GLYPH_SWAPS[ch] ? `"${ch}" → "${GLYPH_SWAPS[ch]}"` : `"${ch}" (U+${ch.codePointAt(0)!.toString(16).toUpperCase()}) → remove`));
       err("text.glyph_missing", `${p}: font ${fontName} cannot write ${missing.map((c) => `"${c}"`).join(", ")}.`, { path: p, action: i, hint: swaps.join("; ") });
@@ -719,7 +720,7 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
     const late = b.t0 - b.asked;
     if (mapped && a.say) {
       const where = { path: `actions[${b.index}].say`, action: b.index };
-      const hint = "Earlier drawing takes longer than the voice allows: raise style.handSpeed or speed on earlier actions, draw less before this line, or slow the voice-over.";
+      const hint = "Earlier drawing takes longer than the voice allows: set dur or raise speed on earlier actions (or style.handSpeed), draw less before this line, or slow the voice-over.";
       if (late > 2 && ++drifts > 3) worst = Math.max(worst, late);
       else if (late > 2) err("narration.drift", `The voice reaches actions[${b.index}]'s line at ${formatTime(b.asked)}, but the drawing can only start at ${formatTime(b.t0)} (${late.toFixed(1)} s behind).`, { ...where, hint });
       else if (late > 0.5) warn("narration.behind", `actions[${b.index}] starts ${late.toFixed(1)} s after the voice reaches its line (${formatTime(b.asked)}).`, { ...where, hint });
@@ -727,7 +728,7 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
       warn("timing.late", `actions[${b.index}] asks to start at ${formatTime(b.asked)} but cannot start before ${formatTime(b.t0)}.`, {
         path: `actions[${b.index}].at`,
         action: b.index,
-        hint: "Earlier actions take longer than the narration allows: shorten them, raise handSpeed, or move this cue later.",
+        hint: "Earlier actions take longer than the narration allows: set dur or raise speed on them, or move this cue later.",
       });
   }
 
@@ -736,7 +737,7 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
       warn("path.slow", `actions[${b.index}] takes ${(b.t1 - b.t0).toFixed(0)} s to draw (${pieces.get(b.index)} pieces).`, {
         path: `actions[${b.index}]`,
         action: b.index,
-        hint: "Raise speed, keep fewer pieces (largest, minSize), or make it smaller.",
+        hint: "Set dur to the seconds it may take, raise speed, or keep fewer pieces (largest, minSize).",
       });
   if (drifts > 3)
     err("narration.drift", `${drifts - 3} more say lines start over 2 s after the voice, up to ${worst.toFixed(1)} s.`, { path: "narration", hint: "Fix the first late line; the rest usually follow." });
