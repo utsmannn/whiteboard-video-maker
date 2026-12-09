@@ -1846,14 +1846,14 @@ function approximate_unit_arc(theta1, delta_theta) {
 }
 function unit_vector_angle(ux, uy, vx, vy) {
   const sign = ux * vy - uy * vx < 0 ? -1 : 1;
-  let dot = ux * vx + uy * vy;
-  if (dot > 1) {
-    dot = 1;
+  let dot2 = ux * vx + uy * vy;
+  if (dot2 > 1) {
+    dot2 = 1;
   }
-  if (dot < -1) {
-    dot = -1;
+  if (dot2 < -1) {
+    dot2 = -1;
   }
-  return sign * Math.acos(dot);
+  return sign * Math.acos(dot2);
 }
 function get_arc_center({
   x1,
@@ -2609,7 +2609,7 @@ function compile(scene, opt = {}) {
     const above = h * (1 - band);
     return { x: c.x - w / 2 + w * inset, y: c.y - h / 2 + above * inset, w: w * (1 - 2 * inset), h: above * (1 - 2 * inset) };
   };
-  const inside = (r, v) => r.x >= v.x && r.y >= v.y && r.x + r.w <= v.x + v.w && r.y + r.h <= v.y + v.h;
+  const inside2 = (r, v) => r.x >= v.x && r.y >= v.y && r.x + r.w <= v.x + v.w && r.y + r.h <= v.y + v.h;
   const camDur = (a, b) => {
     const d = Math.hypot(b.x - a.x, b.y - a.y) * Math.min(a.zoom, b.zoom) / W + Math.abs(Math.log(b.zoom / a.zoom));
     return clamp(0.85 + d * 1.5, 0.9, 2.6);
@@ -2697,7 +2697,7 @@ function compile(scene, opt = {}) {
     if (a.type === "point") {
       const p = resolve3(a.target);
       const tr = typeof a.target === "string" ? rectOf(a.target) : grow({ x: p[0], y: p[1], w: 0, h: 0 }, 60);
-      if (!inside(tr, view(cam, 0.12))) t = moveCam(fit(union(tr, view(cam, 0.2)), 0.1, cam.zoom), t);
+      if (!inside2(tr, view(cam, 0.12))) t = moveCam(fit(union(tr, view(cam, 0.2)), 0.1, cam.zoom), t);
       restPen(t);
       const d = a.dur ?? 1.8;
       pointers.push({ t0: t, t1: t + d, target: p });
@@ -2831,7 +2831,7 @@ function compile(scene, opt = {}) {
     if (!camSet) {
       cam = fit(grow(frame, 120));
       camSet = true;
-    } else if (!inside(frame, view(cam, 0.06))) {
+    } else if (!inside2(frame, view(cam, 0.06))) {
       const want = fit(grow(frame, 90), 0.12, workZoom);
       const start = Math.max(t, camFree);
       const end = moveCam(want, start);
@@ -3625,6 +3625,104 @@ function nudge(b, ga, gb, scene) {
 // src/trace/image.ts
 import { inflateSync } from "node:zlib";
 
+// src/trace/face.ts
+var mean = (p) => [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
+var dist2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+function spline(p, closed = false, steps = 8) {
+  const n = p.length;
+  const at = (i) => closed ? p[(i + n) % n] : p[Math.max(0, Math.min(n - 1, i))];
+  const out2 = [];
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps, t2 = t * t, t3 = t2 * t;
+      const f = (k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t2 + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t3);
+      out2.push([f(0), f(1)]);
+    }
+  }
+  out2.push(closed ? out2[0] : p[n - 1]);
+  return out2;
+}
+function dot(c, r) {
+  return Array.from({ length: 29 }, (_, i) => {
+    const t = i / 28, a = t * 4 * Math.PI;
+    return [c[0] + r * (1 - t) * Math.cos(a), c[1] + r * (1 - t) * Math.sin(a)];
+  });
+}
+function faceStrokes(f, seen = () => true) {
+  const P = (...i) => i.map((k) => f[k]);
+  const nw = dist2(f[31], f[35]), nh = dist2(f[27], f[33]);
+  const up = [(f[27][0] - f[33][0]) / nh, (f[27][1] - f[33][1]) / nh];
+  const side = [-up[1], up[0]];
+  const at = (p, s, u) => [p[0] + side[0] * s + up[0] * u, p[1] + side[1] * s + up[1] * u];
+  const eye = (i) => {
+    const lid = P(...i);
+    const h = (dist2(lid[1], lid[5]) + dist2(lid[2], lid[4])) / 2;
+    return [spline(lid, true), dot(mean(lid), Math.max(0.8, Math.min(h * 0.45, dist2(lid[0], lid[3]) * 0.16)))];
+  };
+  const left = side[0] > 0 ? -1 : 1;
+  const nose = spline([
+    at(f[31], left * 0.04 * nw, 0.26 * nh),
+    at(f[31], left * 0.14 * nw, 0.07 * nh),
+    f[31],
+    ...P(32, 33, 34),
+    f[35],
+    at(f[35], -left * 0.14 * nw, 0.07 * nh),
+    at(f[35], -left * 0.04 * nw, 0.26 * nh)
+  ]);
+  const brow = (i) => {
+    const b = P(...i), t = 0.07 * nh;
+    const taper = (k) => t * (k === 0 ? 0.25 : k === b.length - 1 ? 0.15 : 1);
+    return spline([...b.map((p, k) => at(p, 0, taper(k) * 0.4)), ...b.map((p, k) => at(p, 0, -taper(k) * 0.6)).reverse()], true, 6);
+  };
+  const fold = (wing, s) => spline([at(f[wing], s * 0.3 * nw, 0.15 * nh), at(f[wing], s * 0.5 * nw, -0.08 * nh), at(f[wing], s * 0.55 * nw, -0.28 * nh)]);
+  const folds = [fold(31, left), fold(35, -left)];
+  const shown = folds.flat().filter(seen).length >= folds.flat().length * 0.4;
+  return [
+    spline(P(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)),
+    brow([17, 18, 19, 20, 21]),
+    brow([22, 23, 24, 25, 26]),
+    ...eye([36, 37, 38, 39, 40, 41]),
+    ...eye([42, 43, 44, 45, 46, 47]),
+    nose,
+    ...shown ? folds : [],
+    spline(P(48, 61, 62, 63, 54)),
+    spline(P(58, 57, 56))
+  ];
+}
+function faceArea(f) {
+  const c = mean(f);
+  const em = dist2(mean(f.slice(36, 48)), mean(f.slice(48, 68)));
+  const grow2 = (p, k) => [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k];
+  return [...f.slice(0, 17).map((p) => grow2(p, 1.06)), ...f.slice(17, 27).reverse().map((p) => grow2([p[0], p[1] - 0.17 * em], 1.04))];
+}
+function inside(poly, [x, y]) {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+}
+function clip2(strokes, areas, minLength) {
+  const out2 = [];
+  for (const s of strokes) {
+    let run = [];
+    const flush = () => {
+      let len3 = 0;
+      for (let i = 1; i < run.length; i++) len3 += dist2(run[i], run[i - 1]);
+      if (run.length > 1 && len3 >= minLength) out2.push(run);
+      run = [];
+    };
+    for (const p of s) {
+      if (areas.some((a) => inside(a, p))) flush();
+      else run.push(p);
+    }
+    flush();
+  }
+  return out2;
+}
+
 // src/trace/trace.ts
 var N8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
 function thin(b) {
@@ -4113,15 +4211,31 @@ function guessMode(g) {
   return area / skeleton < Math.max(g.w, g.h) * 0.02 ? "lines" : "fill";
 }
 var length2 = (p) => p.reduce((s, q, i) => i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0, 0);
-function sketch(g, mode, detail, max) {
+function rgbBytes(g) {
+  const out2 = new Uint8Array(g.w * g.h * 3);
+  for (let i = 0; i < g.w * g.h; i++) for (let c = 0; c < 3; c++) out2[i * 3 + c] = Math.round(g.rgb[c][i] * 255);
+  return out2;
+}
+function sketch(g, mode, detail, max, faces = []) {
   const d = DETAIL[detail];
   const side = Math.max(g.w, g.h);
   const minLength = side * d.min;
-  let strokes;
-  if (mode === "fill") strokes = outlines(threshold(g, otsu(g)), { minLength, simplify: d.tol });
-  else if (mode === "lines") strokes = centerlines(threshold(g, otsu(g)), { minLength, simplify: d.tol });
-  else strokes = centerlines(edges(g, d.sigma * (side / d.size), d.keep), { minLength, simplify: d.tol, dots: false });
-  return strokes.map((p) => simplify2(p, d.tol)).sort((a, b) => length2(b) - length2(a)).slice(0, max ?? d.max);
+  const tidy = (strokes) => strokes.map((p) => simplify2(p, d.tol)).sort((a, b) => length2(b) - length2(a)).slice(0, max ?? d.max);
+  if (mode === "fill") return tidy(outlines(threshold(g, otsu(g)), { minLength, simplify: d.tol }));
+  if (mode === "lines") return tidy(centerlines(threshold(g, otsu(g)), { minLength, simplify: d.tol }));
+  const e = edges(g, d.sigma * (side / d.size), d.keep);
+  if (mode === "edges" || !faces.length) return tidy(centerlines(e, { minLength, simplify: d.tol, dots: false }));
+  const around = clip2(centerlines(e, { minLength, simplify: 0, dots: false }), faces.map(faceArea), minLength);
+  const r = Math.max(2, Math.round(side * 8e-3));
+  const seen = ([x, y]) => {
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) {
+        const X = Math.round(x) + dx, Y = Math.round(y) + dy;
+        if (X >= 0 && Y >= 0 && X < e.w && Y < e.h && e.on[Y * e.w + X]) return true;
+      }
+    return false;
+  };
+  return [...tidy(around), ...faces.flatMap((f) => faceStrokes(f, seen).map((p) => simplify2(p, 0.3)))];
 }
 
 // src/cli/args.ts
@@ -4596,10 +4710,10 @@ ${l.text}
     }
   },
   trace: {
-    usage: "trace <picture> [--mode auto|lines|edges|fill] [--detail low|medium|high] [--max n] [-o sketch.svg]",
-    doc: "Turn a picture (PNG, JPEG, WebP, GIF or SVG) into a simple line sketch: an SVG of strokes to draw with a path action's file. lines follows the middle of drawn lines, edges draws what a photo or a coloured drawing shows (a face, an object), fill traces the outline of solid shapes; auto picks one.",
+    usage: "trace <picture> [--mode auto|face|lines|edges|fill] [--detail low|medium|high] [--max n] [-o sketch.svg]",
+    doc: "Turn a picture (PNG, JPEG, WebP, GIF or SVG) into a simple line sketch: an SVG of strokes to draw with a path action's file. face draws a portrait: the photo's edges around each face, and the face itself from its landmarks as a few clean lines (jaw, brows, eyes, nose, mouth). edges draws what any photo or coloured drawing shows, lines follows the middle of drawn lines, fill traces the outline of solid shapes; auto picks one, face when a photo has a face.",
     flags: {
-      mode: { value: true, doc: "auto (default), lines, edges or fill." },
+      mode: { value: true, doc: "auto (default), face, lines, edges or fill." },
       detail: { value: true, doc: "low, medium (default) or high: how much of the picture the sketch keeps." },
       max: { value: true, doc: "At most this many strokes, the longest ones. Default: 60, 140 or 280 by detail." },
       output: { value: true, short: "o", doc: "Output SVG. Default <picture>-sketch.svg." }
@@ -4610,7 +4724,7 @@ ${l.text}
       const path = resolve2(arg);
       if (!existsSync3(path)) throw new UsageError(`no such file: ${arg}`);
       const mode = p.flags.mode ?? "auto";
-      if (!["auto", "lines", "edges", "fill"].includes(mode)) throw new UsageError(`--mode ${mode}: use auto, lines, edges or fill`);
+      if (!["auto", "face", "lines", "edges", "fill"].includes(mode)) throw new UsageError(`--mode ${mode}: use auto, face, lines, edges or fill`);
       const detail = p.flags.detail ?? "medium";
       if (!(detail in DETAIL)) throw new UsageError(`--detail ${detail}: use low, medium or high`);
       const max = num2(p.flags, "max", 1, MAX_PIECES, true);
@@ -4627,8 +4741,15 @@ ${l.text}
         const { picture: picture2 } = await Promise.resolve().then(() => (init_render(), render_exports));
         await picture2({ src: `data:${type};base64,${buf.toString("base64")}`, width: w, height: h, output: join2(tmp, "picture.png") });
         const gray = decodePng(readFileSync2(join2(tmp, "picture.png")));
-        const used = mode === "auto" ? guessMode(gray) : mode;
-        const strokes = sketch(gray, used, detail, max);
+        let used = mode === "auto" ? guessMode(gray) : mode;
+        let faces = [];
+        if (used === "face" || mode === "auto" && used === "edges") {
+          const { detectFaces } = await import(new URL("./face.mjs", import.meta.url).href);
+          faces = (await detectFaces(rgbBytes(gray), gray.w, gray.h)).map((f) => f.pts);
+          if (faces.length) used = "face";
+          else if (used === "face") throw new RuntimeError(`found no face in ${arg}`, "Use --mode edges, or a picture where the face is bigger and seen from the front.");
+        }
+        const strokes = sketch(gray, used, detail, max, faces);
         if (!strokes.length) throw new RuntimeError(`found no lines in ${arg}`, "Try another --mode, or a picture with more contrast.");
         const output = outPath(p.flags, join2(dirname2(path), `${basename(path, extname(path))}-sketch.svg`));
         const d = (pts) => "M" + pts.map((q) => `${+q[0].toFixed(1)} ${+q[1].toFixed(1)}`).join(" L");
@@ -4639,9 +4760,9 @@ ${strokes.map((s) => `<path d="${d(s)}" fill="none" stroke="black"/>`).join("\n"
         const length3 = strokes.reduce((t, s) => t + s.reduce((u, q, i) => i ? u + Math.hypot(q[0] - s[i - 1][0], q[1] - s[i - 1][1]) : 0, 0), 0);
         emit(
           ctx,
-          { ok: true, command: "trace", output, mode: used, detail, strokes: strokes.length, width: w, height: h, length: Math.round(length3) },
+          { ok: true, command: "trace", output, mode: used, detail, faces: faces.length, strokes: strokes.length, width: w, height: h, length: Math.round(length3) },
           () => [
-            `wrote ${output} (${used}, ${strokes.length} strokes, ${w}x${h})`,
+            `wrote ${output} (${used}${faces.length > 1 ? ` x${faces.length}` : ""}, ${strokes.length} strokes, ${w}x${h})`,
             `  draw it: {"type": "path", "file": "${basename(output)}", "x": 0, "y": 0, "w": ${w}}`,
             `  at w ${w} the hand needs about ${Math.round(length3 / 1300 + strokes.length * 0.25)} s; set dur to fit it to the narration`
           ].join("\n")

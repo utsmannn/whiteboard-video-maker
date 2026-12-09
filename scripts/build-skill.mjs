@@ -44,6 +44,33 @@ await build({
   logLevel: "warning",
 });
 
+console.log("› bundling face detection");
+await build({
+  entryPoints: [join(root, "src", "trace", "detect.ts")],
+  outfile: join(tmp, "face", "face.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node18",
+  // face-api imports all of TensorFlow.js; only the core and the plain-JS CPU backend are needed.
+  alias: {
+    "@tensorflow/tfjs/dist/index.js": join(root, "src", "trace", "tfjs.ts"),
+    "@tensorflow/tfjs-backend-wasm/dist/index.js": join(root, "src", "trace", "none.ts"),
+    "@tensorflow/tfjs-backend-webgl/dist/index.js": join(root, "src", "trace", "none.ts"),
+  },
+  banner: {
+    js: [
+      "// Generated from src/trace/detect.ts by scripts/build-skill.mjs: face-api (MIT) and TensorFlow.js (Apache-2.0).",
+      'import { createRequire as __createRequire } from "node:module";',
+      "const require = __createRequire(import.meta.url);",
+    ].join("\n"),
+  },
+  logLevel: "error",
+});
+const models = join(root, "node_modules", "@vladmandic", "face-api", "model");
+for (const name of ["tiny_face_detector_model", "face_landmark_68_model"])
+  for (const f of [`${name}.bin`, `${name}-weights_manifest.json`]) cpSync(join(models, f), join(tmp, "face", "face-models", f));
+
 const files = (dir) =>
   readdirSync(dir, { recursive: true })
     .map(String)
@@ -58,6 +85,8 @@ const digest = (dir, list) => {
 const targets = [
   { built: join(tmp, "site"), dest: join(skill, "site") },
   { built: join(tmp, "whiteboard.mjs"), dest: join(skill, "scripts", "whiteboard.mjs") },
+  { built: join(tmp, "face", "face.mjs"), dest: join(skill, "scripts", "face.mjs") },
+  { built: join(tmp, "face", "face-models"), dest: join(skill, "scripts", "face-models") },
 ];
 
 if (check) {

@@ -14,4 +14,7 @@ The skill contains, or has npm and Remotion install, the following.
 | Hershey fonts (via hersheytext) | in the site and the CLI | handwriting | public domain |
 | ArabicLine, single-line strokes traced from [Noto Sans Arabic](https://github.com/notofonts/arabic) Thin | in the site and the CLI | Arabic and Persian handwriting | SIL Open Font License 1.1 |
 | [HarfBuzz](https://github.com/harfbuzz/harfbuzzjs) (harfbuzzjs) | development only, to build ArabicLine | Arabic shaping | MIT |
+| [face-api](https://github.com/vladmandic/face-api) 1.7.15, from [face-api.js](https://github.com/justadudewhohacks/face-api.js) | in `scripts/face.mjs` | face detection and landmarks for `trace` | MIT |
+| face-api tiny face detector and 68-point landmark models | `scripts/face-models/` | face detection and landmarks for `trace` | MIT |
+| [TensorFlow.js](https://github.com/tensorflow/tfjs) 4.22.0: tfjs-core and tfjs-backend-cpu | in `scripts/face.mjs` | running the face models | Apache 2.0 |
 | [Natural Earth](https://www.naturalearthdata.com) 1:50m countries | Indonesia outline in `whiteboard example peta` | map example | public domain |

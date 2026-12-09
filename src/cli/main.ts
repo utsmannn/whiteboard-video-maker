@@ -10,7 +10,8 @@ import { FONTS } from "../engine/font";
 import { Issue, Report, clipPath, gate } from "../engine/gate";
 import { numberClips } from "../engine/narration";
 import { AUDIO_EXTS, MAX_PIECES } from "../engine/spec";
-import { DETAIL, Detail, Mode, decodePng, guessMode, imageSize, sketch } from "../trace/image";
+import { DETAIL, Detail, Mode, decodePng, guessMode, imageSize, rgbBytes, sketch } from "../trace/image";
+import type { Pt } from "../trace/trace";
 import { Cue, formatTime, parseTime } from "../engine/time";
 import { Scene, Timeline } from "../engine/timeline";
 import { FlagSpec, Parsed, UsageError, num, parse, suggest } from "./args";
@@ -306,10 +307,10 @@ const COMMANDS: Record<string, Command> = {
   },
 
   trace: {
-    usage: "trace <picture> [--mode auto|lines|edges|fill] [--detail low|medium|high] [--max n] [-o sketch.svg]",
-    doc: "Turn a picture (PNG, JPEG, WebP, GIF or SVG) into a simple line sketch: an SVG of strokes to draw with a path action's file. lines follows the middle of drawn lines, edges draws what a photo or a coloured drawing shows (a face, an object), fill traces the outline of solid shapes; auto picks one.",
+    usage: "trace <picture> [--mode auto|face|lines|edges|fill] [--detail low|medium|high] [--max n] [-o sketch.svg]",
+    doc: "Turn a picture (PNG, JPEG, WebP, GIF or SVG) into a simple line sketch: an SVG of strokes to draw with a path action's file. face draws a portrait: the photo's edges around each face, and the face itself from its landmarks as a few clean lines (jaw, brows, eyes, nose, mouth). edges draws what any photo or coloured drawing shows, lines follows the middle of drawn lines, fill traces the outline of solid shapes; auto picks one, face when a photo has a face.",
     flags: {
-      mode: { value: true, doc: "auto (default), lines, edges or fill." },
+      mode: { value: true, doc: "auto (default), face, lines, edges or fill." },
       detail: { value: true, doc: "low, medium (default) or high: how much of the picture the sketch keeps." },
       max: { value: true, doc: "At most this many strokes, the longest ones. Default: 60, 140 or 280 by detail." },
       output: { value: true, short: "o", doc: "Output SVG. Default <picture>-sketch.svg." },
@@ -320,7 +321,7 @@ const COMMANDS: Record<string, Command> = {
       const path = resolve(arg);
       if (!existsSync(path)) throw new UsageError(`no such file: ${arg}`);
       const mode = (p.flags.mode as string) ?? "auto";
-      if (!["auto", "lines", "edges", "fill"].includes(mode)) throw new UsageError(`--mode ${mode}: use auto, lines, edges or fill`);
+      if (!["auto", "face", "lines", "edges", "fill"].includes(mode)) throw new UsageError(`--mode ${mode}: use auto, face, lines, edges or fill`);
       const detail = ((p.flags.detail as string) ?? "medium") as Detail;
       if (!(detail in DETAIL)) throw new UsageError(`--detail ${detail}: use low, medium or high`);
       const max = num(p.flags, "max", 1, MAX_PIECES, true);
@@ -337,16 +338,24 @@ const COMMANDS: Record<string, Command> = {
         const { picture } = await import("./render");
         await picture({ src: `data:${type};base64,${buf.toString("base64")}`, width: w, height: h, output: join(tmp, "picture.png") });
         const gray = decodePng(readFileSync(join(tmp, "picture.png")));
-        const used = mode === "auto" ? guessMode(gray) : (mode as Mode);
-        const strokes = sketch(gray, used, detail, max);
+        let used = mode === "auto" ? guessMode(gray) : (mode as Mode);
+        let faces: Pt[][] = [];
+        if (used === "face" || (mode === "auto" && used === "edges")) {
+          // A separate file, so commands that never trace do not parse TensorFlow.js.
+          const { detectFaces } = await import(new URL("./face.mjs", import.meta.url).href);
+          faces = ((await detectFaces(rgbBytes(gray), gray.w, gray.h)) as { pts: Pt[] }[]).map((f) => f.pts);
+          if (faces.length) used = "face";
+          else if (used === "face") throw new RuntimeError(`found no face in ${arg}`, "Use --mode edges, or a picture where the face is bigger and seen from the front.");
+        }
+        const strokes = sketch(gray, used, detail, max, faces);
         if (!strokes.length) throw new RuntimeError(`found no lines in ${arg}`, "Try another --mode, or a picture with more contrast.");
         const output = outPath(p.flags, join(dirname(path), `${basename(path, extname(path))}-sketch.svg`));
         const d = (pts: number[][]) => "M" + pts.map((q) => `${+q[0].toFixed(1)} ${+q[1].toFixed(1)}`).join(" L");
         writeFileSync(output, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">\n${strokes.map((s) => `<path d="${d(s)}" fill="none" stroke="black"/>`).join("\n")}\n</svg>\n`);
         const length = strokes.reduce((t, s) => t + s.reduce((u, q, i) => (i ? u + Math.hypot(q[0] - s[i - 1][0], q[1] - s[i - 1][1]) : 0), 0), 0);
-        emit(ctx, { ok: true, command: "trace", output, mode: used, detail, strokes: strokes.length, width: w, height: h, length: Math.round(length) }, () =>
+        emit(ctx, { ok: true, command: "trace", output, mode: used, detail, faces: faces.length, strokes: strokes.length, width: w, height: h, length: Math.round(length) }, () =>
           [
-            `wrote ${output} (${used}, ${strokes.length} strokes, ${w}x${h})`,
+            `wrote ${output} (${used}${faces.length > 1 ? ` x${faces.length}` : ""}, ${strokes.length} strokes, ${w}x${h})`,
             `  draw it: {"type": "path", "file": "${basename(output)}", "x": 0, "y": 0, "w": ${w}}`,
             `  at w ${w} the hand needs about ${Math.round(length / 1300 + strokes.length * 0.25)} s; set dur to fit it to the narration`,
           ].join("\n"),

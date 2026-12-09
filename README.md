@@ -65,7 +65,7 @@ than paste it in the chat.
 | `still <scene> --at end\|12.5\|cue:3\|action:7` | Renders one frame. |
 | `sheet <scene> [--count 9 \| --every 5s \| --times ...]` | A grid of moments, each labelled with its time and action. |
 | `render <scene> [-o out.mp4] [--no-sound] [--captions\|--no-captions] [--from t --to t]` | Runs the gate, then renders an H.264 MP4. |
-| `trace <picture> [--mode auto\|lines\|edges\|fill] [--detail low\|medium\|high]` | Turns a PNG, JPEG, WebP, GIF or SVG into an SVG of simple strokes for `path`: a face, an animal, an object. |
+| `trace <picture> [--mode auto\|face\|lines\|edges\|fill] [--detail low\|medium\|high]` | Turns a PNG, JPEG, WebP, GIF or SVG into an SVG of simple strokes for `path`: a face, an animal, an object. |
 | `spec [action]` | The full scene format, printed from the same tables the gate checks against. |
 | `version` | Whether rendering is ready: the Remotion it would use, or why it passed one over. Changes nothing. |
 | `setup` | Gets rendering ready: tries a Remotion already installed, installs the pinned one if needed, and has Remotion download Chrome. |
@@ -157,8 +157,15 @@ instead of every detail. `--mode edges` finds the edges in a photo or a coloured
 `medium` or `high` sets the working size, the blur and how many strokes stay (60, 140 or 280,
 longest first). Chrome reads the picture, so `trace` needs rendering set up.
 
+`--mode face`, which `auto` picks when a photo has a face, keeps the edges only around each face.
+The face itself comes from 68 landmarks found by [face-api](https://github.com/vladmandic/face-api)'s
+tiny face detector and landmark model, run on TensorFlow.js's plain JavaScript CPU backend in
+about a second. They are drawn as smooth curves: jaw, brows, eyes with pupils, nose and mouth,
+plus smile lines when the photo's edges show them. This is a separate file, `scripts/face.mjs`,
+with its two models (0.6 MB) in `scripts/face-models/`, so other commands never load it.
+
 ```sh
-whiteboard trace face.jpg --detail low -o face.svg
+whiteboard trace portrait.jpg -o face.svg
 ```
 
 ```json
@@ -202,13 +209,15 @@ codes is at the end of `whiteboard spec`.
 ```sh
 npm install
 npm run studio          # Remotion preview in the browser
-npm run build           # builds the skill's site/ and scripts/whiteboard.mjs
+npm run build           # builds the skill's site/ and scripts/ (whiteboard.mjs, face.mjs)
 npm run check -- examples/narrated.json
 ```
 
 `scripts/build-skill.mjs` bundles the Remotion site into `skills/whiteboard-video/site`, unminified
 and without source maps or the Studio's lazy chunks, and the CLI with esbuild into
-`skills/whiteboard-video/scripts/whiteboard.mjs`. Both are committed, because `npx skills add`
+`skills/whiteboard-video/scripts/whiteboard.mjs`. Face detection is bundled on its own into
+`scripts/face.mjs` (face-api with only TensorFlow.js's core and CPU backend), and its two models
+are copied from the face-api package into `scripts/face-models/`. All of them are committed, because `npx skills add`
 copies the skill folder from the repository as it is. `npm run build:check` fails when they are
 out of date, so run it before committing.
 
@@ -248,11 +257,11 @@ src/engine/runtime.ts   per-frame evaluation: camera, marker
 src/engine/narration.ts matching say lines to cues, splitting subtitles into pages
 src/engine/vector.ts    SVG and GeoJSON to strokes: transforms, simplification, placement
 src/engine/font.ts      handwriting layout, Arabic joining and right-to-left lines
-src/trace/              bitmap to strokes (centre lines, outlines) and picture to sketch
+src/trace/              bitmap to strokes, picture to sketch, faces from landmarks
 src/remotion/           board, ink, tools, subtitles, contact sheet
 examples/               ai-agent.json, narrated.json, peta.json
 scripts/                build-skill.mjs (the skill's built files), font, sound and texture tools
-skills/whiteboard-video/ the agent skill: SKILL.md, references, scripts (whiteboard.mjs, voice.py),
+skills/whiteboard-video/ the agent skill: SKILL.md, references, scripts (whiteboard.mjs, face.mjs, voice.py),
                         site/ (built), remotion/ (the pinned renderer and its lockfile)
 evals/whiteboard-video/  test prompts and graders for the skill
 ```

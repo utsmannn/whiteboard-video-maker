@@ -1,4 +1,5 @@
 import { inflateSync } from "node:zlib";
+import { clip, faceArea, faceStrokes } from "./face";
 import { Bitmap, Pt, centerlines, outlines, simplify } from "./trace";
 
 /** Grey levels from 0 (black) to 1, and the colour channels for finding edges between colours. */
@@ -180,7 +181,7 @@ export function edges(g: Gray, sigma: number, keep: number): Bitmap {
   return { w, h, on };
 }
 
-export type Mode = "lines" | "edges" | "fill";
+export type Mode = "lines" | "edges" | "fill" | "face";
 export const DETAIL = {
   low: { size: 320, sigma: 2.4, keep: 0.12, max: 60, min: 0.05, tol: 1.2 },
   medium: { size: 480, sigma: 2, keep: 0.16, max: 140, min: 0.03, tol: 0.9 },
@@ -209,17 +210,40 @@ export function guessMode(g: Gray): Mode {
 
 const length = (p: Pt[]) => p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
 
-/** Strokes for a sketch of the picture, longest first, at most `max` of them. */
-export function sketch(g: Gray, mode: Mode, detail: Detail, max?: number): Pt[][] {
+/** The picture as RGB bytes, the input face detection takes. */
+export function rgbBytes(g: Gray): Uint8Array {
+  const out = new Uint8Array(g.w * g.h * 3);
+  for (let i = 0; i < g.w * g.h; i++) for (let c = 0; c < 3; c++) out[i * 3 + c] = Math.round(g.rgb[c][i] * 255);
+  return out;
+}
+
+/**
+ * Strokes for a sketch of the picture, longest first, at most `max` of them. In face mode the
+ * edges stop at each face (68 landmarks), which is drawn last from its landmarks instead.
+ */
+export function sketch(g: Gray, mode: Mode, detail: Detail, max?: number, faces: Pt[][] = []): Pt[][] {
   const d = DETAIL[detail];
   const side = Math.max(g.w, g.h);
   const minLength = side * d.min;
-  let strokes: Pt[][];
-  if (mode === "fill") strokes = outlines(threshold(g, otsu(g)), { minLength, simplify: d.tol });
-  else if (mode === "lines") strokes = centerlines(threshold(g, otsu(g)), { minLength, simplify: d.tol });
-  else strokes = centerlines(edges(g, d.sigma * (side / d.size), d.keep), { minLength, simplify: d.tol, dots: false });
-  return strokes
-    .map((p) => simplify(p, d.tol))
-    .sort((a, b) => length(b) - length(a))
-    .slice(0, max ?? d.max);
+  const tidy = (strokes: Pt[][]) =>
+    strokes
+      .map((p) => simplify(p, d.tol))
+      .sort((a, b) => length(b) - length(a))
+      .slice(0, max ?? d.max);
+  if (mode === "fill") return tidy(outlines(threshold(g, otsu(g)), { minLength, simplify: d.tol }));
+  if (mode === "lines") return tidy(centerlines(threshold(g, otsu(g)), { minLength, simplify: d.tol }));
+  const e = edges(g, d.sigma * (side / d.size), d.keep);
+  if (mode === "edges" || !faces.length) return tidy(centerlines(e, { minLength, simplify: d.tol, dots: false }));
+  // Clipping needs the dense centre line: a simplified segment can jump across a face.
+  const around = clip(centerlines(e, { minLength, simplify: 0, dots: false }), faces.map(faceArea), minLength);
+  const r = Math.max(2, Math.round(side * 0.008));
+  const seen = ([x, y]: Pt) => {
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) {
+        const X = Math.round(x) + dx, Y = Math.round(y) + dy;
+        if (X >= 0 && Y >= 0 && X < e.w && Y < e.h && e.on[Y * e.w + X]) return true;
+      }
+    return false;
+  };
+  return [...tidy(around), ...faces.flatMap((f) => faceStrokes(f, seen).map((p) => simplify(p, 0.3)))];
 }

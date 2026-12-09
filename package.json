@@ -23,7 +23,10 @@
     "remotion": "4.0.519"
   },
   "devDependencies": {
+    "@tensorflow/tfjs-backend-cpu": "^4.22.0",
+    "@tensorflow/tfjs-core": "^4.22.0",
     "@types/react": "^19.3.3",
+    "@vladmandic/face-api": "^1.7.15",
     "esbuild": "^0.28.1",
     "harfbuzzjs": "^1.6.4",
     "typescript": "^7.0.2"

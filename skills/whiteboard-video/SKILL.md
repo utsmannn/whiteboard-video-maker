@@ -203,9 +203,15 @@ For a drawing of something real, such as a face, an animal or an object, trace a
 `{"type": "path", "file": "face.svg", "x": 0, "y": 0, "h": 500, "dur": 6}` draws it. It reads
 PNG, JPEG, WebP, GIF and SVG.
 
-- `--mode edges` draws what a photo or a coloured illustration shows, `lines` follows line art,
-  and `fill` traces the outline of solid shapes such as a logo. `auto`, the default, picks one.
-- `--detail low` keeps only the main lines and suits faces and photos; `high` keeps more.
+- `--mode face` draws a portrait the way a sketch artist does. It traces the edges around each
+  face (hair, hat, ears, collar), then draws the face itself as a few clean lines (jaw, brows,
+  eyes, nose, mouth) from 68 landmarks instead of every crease. Smile lines are added only when
+  the photo shows them. Works best on faces seen from the front.
+- `--mode edges` draws what any photo or coloured illustration shows, `lines` follows line art,
+  and `fill` traces the outline of solid shapes such as a logo. `auto`, the default, picks one,
+  and picks `face` when a photo has a face.
+- `--detail low` keeps only the main lines; `high` keeps more. In face mode it changes only the
+  lines around the face.
 - Crop the picture to the subject on a plain background first. A busy photo gives a scribble,
   so look at the result with `still` before building on it.
 - Use a picture the user supplied or may use: tracing a picture does not change who owns it.
