@@ -92,8 +92,9 @@ scene from stdin.
 ```
 
 Coordinates are board pixels, with y pointing down and a limit of ±8000 each way. You do not
-steer the camera step by step: it frames the first drawing, then pans when new work would
-fall outside the frame.
+steer the camera step by step: it frames the first drawing, then moves when new work would
+fall outside the frame or would show much bigger closer up. A drawing's `camera` field changes
+that for itself: `hold` keeps the shot, `follow` pans with the pen at the same zoom.
 
 | Action | Main fields | Notes |
 |---|---|---|
@@ -105,12 +106,13 @@ fall outside the frame.
 | `annotate` | `target, text, side?, size?` | a label with a curved arrow to the target; without `side` it takes the emptiest side |
 | `pen` | `color?, width?` | changes the marker for the actions after it; the hand leaves the frame to swap |
 | `point` | `target, dur?` | a telescopic pointer slides in, taps twice and leaves |
-| `camera` | `focus, zoom?, dur?` | for a specific shot only, such as a closing wide shot |
+| `camera` | `focus, zoom?, dur?, hold?` | for a specific shot, such as a wide or closing shot; `hold` keeps it for the drawings after it |
 | `stop` | `dur, freeze?` | holds for seconds or minutes (`"2m"`, `"1:30"`), up to 30 minutes; `freeze` holds the camera dead still |
 
 Fields any drawing can carry: `id`, `color`, `width`, `gap`, `speed` (2 draws in half the
 time, pen lifts included), `dur` (the seconds all its strokes take, which overrides `speed`),
-`at` (start no earlier than this time, which may be `"cue:3"`) and `say` (a narration line). `whiteboard spec` has
+`camera` (`auto`, `hold` or `follow`), `at` (start no earlier than this time, which may be
+`"cue:3"`) and `say` (a narration line). `whiteboard spec` has
 every field with its type, range and default.
 
 ## Shapes and maps

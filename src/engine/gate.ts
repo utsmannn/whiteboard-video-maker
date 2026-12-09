@@ -695,6 +695,13 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
       });
   }
 
+  const held = new Set(tl.elements.filter((e) => e.offscreen).map((e) => e.index));
+  for (const i of held)
+    warn("camera.held_offscreen", `actions[${i}] (${scene.actions[i].type}) is drawn outside the held shot.`, {
+      action: i,
+      hint: 'Widen the held camera shot, or give this drawing "camera": "auto" so the camera goes to it.',
+    });
+
   // Timing
   if (tl.fixedEnd !== undefined) {
     if (tl.fixedEnd < tl.contentEnd)

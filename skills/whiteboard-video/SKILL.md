@@ -133,11 +133,25 @@ built for landscape fails there, because the camera has to back away to fit it a
 gets too small. The text gate measures against the frame height, so vertical text needs size
 28 or more at the work zoom. A square frame shows about 800 x 800.
 
-The automatic camera moves only when a new drawing would land outside the frame or at its edge,
-so it never zooms in on small work that is already in view. To go close, use a `camera` action;
-its shot holds while the drawings after it land inside it. `focus` takes `"all"`, a list of
-earlier ids framed together, or a box `{x, y, w, h}` centred on (x, y), like `rect`. Make the
-box hold everything that should show, such as a pin's head and not only its tip.
+The automatic camera goes to what is being written. It moves when a new drawing would land
+outside the frame or at its edge, or would show at least 1.6 times bigger closer up, so after a
+wide shot it zooms back in on the next note by itself. It keeps the previous drawing in the shot
+when that costs little zoom, so a heading stays with its pin. Older work may leave the frame:
+the shot is about the current point, not the whole board.
+
+Every drawing takes `camera` to change this for itself:
+
+- `"hold"` keeps the current shot, such as pins drawn on a wide map. The gate warns
+  (`camera.held_offscreen`) when a held drawing falls outside the frame.
+- `"follow"` keeps the zoom and pans with the pen, such as a route drawn from one city to the
+  next. Give it a `dur` long enough to watch.
+- `"auto"`, the default, does the above.
+
+A `camera` action asks for one shot: `focus` takes `"all"`, a list of earlier ids framed
+together, or a box `{x, y, w, h}` centred on (x, y), like `rect`. Make the box hold everything
+that should show, such as a pin's head and not only its tip. With `"hold": true` the shot stays
+for every drawing after it until the next `camera` action, unless a drawing sets its own
+`camera`.
 
 The camera zooms out to 0.3 at most, where a frame covers 6400 x 3600 board px; with the default
 padding, a shot fits a box up to about 4800 px wide. On a wider board `focus: "all"` cuts the

@@ -128,15 +128,19 @@ Put one pin at a place you know and check it with `whiteboard still` before addi
 ## 5. Map tour
 
 A story that travels across a map. Work from the whole to the parts: the viewer sees the whole
-country before any region, and each region before its points. Every stop has the same four beats:
+country before any region, and each region before its points. Every stop has the same beats,
+and the camera does most of the work by itself:
 
-1. Zoom out: `{"type": "camera", "focus": "all"}`, or a box that holds the last stop and the
-   next one.
-2. While the shot is wide, draw the pin at the next place and the route line from the last one.
-3. Zoom in with a `camera` box that holds the pin, the coast around it and the notes. Put the
-   notes in the sea or on empty board next to the place, close enough to share the shot: notes
-   placed far away leave the map out of the frame while they are explained.
-4. Write a heading and the points, one `write` per point so each carries its own say line.
+1. Zoom out: `{"type": "camera", "focus": "all"}`.
+2. Draw the pin at the next place, and the route line from the last one, with
+   `"camera": "hold"`, so they appear in the wide shot.
+3. Write a heading and the points, one `write` per point so each carries its own say line. The
+   camera zooms in on the heading by itself and keeps the pin in the shot when it is close. Put
+   the notes in the sea or on empty board next to the place: notes placed far away leave the map
+   out of the frame while they are explained.
+
+For a route the viewer should travel along, draw it while zoomed in with `"camera": "follow"`
+and a `dur` of a few seconds instead: the camera pans with the pen from one place to the next.
 
 This scene draws the built-in outline three times larger, which keeps the whole map inside the
 camera's widest shot and leaves room for notes beside each place. With the outline at
@@ -152,11 +156,10 @@ Start from `whiteboard example peta > scene.json`, keep its `shapes`, set
 
 ```json
     {"type": "write", "id": "title", "text": "Indonesia, 1945", "x": 0, "y": -1250, "size": 180, "color": "blue", "say": "In 1945 the fight for independence ran across the whole archipelago."},
-    {"type": "path", "id": "map", "shape": "indonesia", "x": 0, "y": 0, "scale": 3, "color": "green", "backdrop": true},
+    {"type": "path", "id": "map", "shape": "indonesia", "x": 0, "y": 0, "scale": 3, "color": "green", "backdrop": true, "dur": 8},
     {"type": "camera", "focus": "all", "dur": 1.5},
     {"type": "pen", "color": "red"},
-    {"type": "path", "id": "medan", "shape": "pin", "x": -1909, "y": -599, "scale": 1.6, "say": "It started in the north, in Medan."},
-    {"type": "camera", "focus": {"x": -1650, "y": -880, "w": 1000, "h": 640}, "dur": 1.6},
+    {"type": "path", "id": "medan", "shape": "pin", "x": -1909, "y": -599, "scale": 1.6, "camera": "hold", "say": "It started in the north, in Medan."},
     {"type": "pen", "color": "black"},
     {"type": "write", "id": "mh", "text": "Medan, Oct 1945", "x": -1980, "y": -1130, "size": 46, "align": "left"},
     {"type": "underline", "target": "mh"},
@@ -164,9 +167,8 @@ Start from `whiteboard example peta > scene.json`, keep its `shapes`, set
     {"type": "write", "id": "mb1", "text": "- youth groups resist", "x": -1980, "y": -955, "size": 34, "align": "left", "say": "Local youth groups answered with fighting in the streets."},
     {"type": "camera", "focus": "all", "dur": 1.8},
     {"type": "pen", "color": "red"},
-    {"type": "path", "id": "jkt", "shape": "pin", "x": -1105, "y": 365, "scale": 1.6},
-    {"type": "arrow", "from": "medan", "to": "jkt", "curve": 0.2, "say": "From there the story moves south, to Jakarta."},
-    {"type": "camera", "focus": {"x": -1050, "y": 575, "w": 1000, "h": 740}, "dur": 1.6},
+    {"type": "path", "id": "jkt", "shape": "pin", "x": -1105, "y": 365, "scale": 1.6, "camera": "hold"},
+    {"type": "arrow", "from": "medan", "to": "jkt", "curve": 0.2, "camera": "hold", "say": "From there the story moves south, to Jakarta."},
     {"type": "pen", "color": "black"},
     {"type": "write", "id": "jh", "text": "Jakarta, Aug 1945", "x": -1400, "y": 700, "size": 46, "align": "left"},
     {"type": "underline", "target": "jh"},
@@ -175,12 +177,12 @@ Start from `whiteboard example peta > scene.json`, keep its `shapes`, set
     {"type": "camera", "focus": "all", "dur": 2}
 ```
 
-- Make each close-up box hold the whole pin. The tip is the pin's `(x, y)` and its head rises
-  about 120 px above it at scale 1.6, so a box drawn around the tip alone cuts the pin off.
+- If you add a close-up `camera` box, make it hold the whole pin. The tip is the pin's `(x, y)`
+  and its head rises about 120 px above it at scale 1.6, so a box around the tip cuts it off.
 - Pins at scale 1.6 stay visible in the wide shot; at scale 1 they shrink to a dot.
 - Every note gets `text.small_in_final_shot`, because the video ends on the overview. That
   warning is expected here.
-- At this size the outline takes about 25 seconds to draw. Put a say line on it, or draw the
-  islands as separate shapes with a line each.
+- At this size the outline takes about 25 seconds to draw at the hand's own speed; `"dur": 8`
+  keeps it short. Or draw the islands as separate shapes, each with a say line.
 - The built-in outline is coarse in close-up (Java has 26 points). For a tour that zooms into a
   single island, a Natural Earth 1:10m GeoJSON gives a smoother coast.

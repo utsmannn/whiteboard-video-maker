@@ -39,9 +39,10 @@ function plannedCam(tl: Timeline, t: number): Cam {
       continue;
     }
     const u = (t - m.t0) / (m.t1 - m.t0);
-    const e = camEase(u);
     const a = m.from;
     const b = m.to;
+    if (m.ease === "linear") return { x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), zoom: Math.exp(lerp(Math.log(a.zoom), Math.log(b.zoom), u)) };
+    const e = camEase(u);
     // Long pans pull back a little in the middle, the way an operator keeps context.
     const travel = (Math.hypot(b.x - a.x, b.y - a.y) * Math.min(a.zoom, b.zoom)) / tl.width;
     const pull = 1 - Math.min(0.14, travel * 0.12) * Math.sin(Math.PI * u);

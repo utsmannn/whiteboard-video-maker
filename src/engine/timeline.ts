@@ -2,7 +2,7 @@
 // camera moves, pointer gestures and narration cues, timed by stroke length and narration.
 import { strokesTouch, textGap, type Inked } from "./collide";
 import { DEFAULT_FONT, layoutText } from "./font";
-import { Pt, Rect, boundsOf, center, clamp, cumulative, dist, edgePoint, grow, union } from "./geometry";
+import { Pt, Rect, boundsOf, center, clamp, cumulative, dist, edgePoint, grow, lerpPt, union } from "./geometry";
 import { alignSays } from "./narration";
 import { hash } from "./random";
 import * as shape from "./shapes";
@@ -41,7 +41,11 @@ type Common = Base & {
   speed?: number;
   /** Seconds the strokes take; overrides speed. */
   dur?: number;
+  /** auto: move to it if off-screen or shown small; hold: keep the shot; follow: pan with the pen. */
+  camera?: CameraMode;
 };
+
+export type CameraMode = "auto" | "hold" | "follow";
 
 export type Side = "auto" | "top" | "bottom" | "left" | "right" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
@@ -58,7 +62,7 @@ export type Action =
   | (Common & { type: "annotate"; target: Target; text: string; side?: Side; distance?: number; size?: number; font?: string })
   | (Base & { type: "pen"; color?: Ink; width?: number })
   | (Base & { type: "point"; target: Target; dur?: number; gap?: number })
-  | (Base & { type: "camera"; focus: string[] | "all" | Rect; zoom?: number; dur?: number; pad?: number; gap?: number })
+  | (Base & { type: "camera"; focus: string[] | "all" | Rect; zoom?: number; dur?: number; pad?: number; gap?: number; hold?: boolean })
   | (Base & { type: "stop"; dur: Time; freeze?: boolean });
 
 export type Cam = { x: number; y: number; zoom: number };
@@ -79,7 +83,8 @@ export type PenSeg =
   | { t0: number; t1: number; kind: "draw"; stroke: number }
   | { t0: number; t1: number; kind: "move"; from: Pt | null; to: Pt | null };
 
-export type CamMove = { t0: number; t1: number; from: Cam; to: Cam };
+/** linear: one leg of a pan that follows the pen, so legs join without easing in and out. */
+export type CamMove = { t0: number; t1: number; from: Cam; to: Cam; ease?: "linear" };
 export type PointerGesture = { t0: number; t1: number; target: Pt };
 export type Span = { t0: number; t1: number };
 /** Text scribbles; a line is one steady drag per stroke. */
@@ -101,6 +106,8 @@ export type Element = Inked & {
   zoom: number;
   /** A base layer (path with backdrop): others may cross it. */
   backdrop?: boolean;
+  /** Drawn under a held camera, partly or wholly outside the frame. */
+  offscreen?: boolean;
 };
 
 /** When each action starts and ends. `asked` is the time it was told to start, if any. */
@@ -303,6 +310,7 @@ export function compile(scene: Scene, opt: CompileOptions = {}): Timeline {
     const above = h * (1 - band);
     return { x: c.x - w / 2 + w * inset, y: c.y - h / 2 + above * inset, w: w * (1 - 2 * inset), h: above * (1 - 2 * inset) };
   };
+  const aim = (p: Pt, zoom: number): Cam => ({ x: p[0], y: p[1] + (H * band) / 2 / zoom, zoom });
   const inside = (r: Rect, v: Rect) => r.x >= v.x && r.y >= v.y && r.x + r.w <= v.x + v.w && r.y + r.h <= v.y + v.h;
   const camDur = (a: Cam, b: Cam) => {
     const d = (Math.hypot(b.x - a.x, b.y - a.y) * Math.min(a.zoom, b.zoom)) / W + Math.abs(Math.log(b.zoom / a.zoom));
@@ -313,6 +321,8 @@ export function compile(scene: Scene, opt: CompileOptions = {}): Timeline {
   let cam: Cam = { x: 0, y: 0, zoom: workZoom };
   let camSet = false;
   let camFree = 0;
+  // A camera action with hold keeps its shot for the drawings after it.
+  let held = false;
   let t = 0.5;
   let tip: Pt | null = null;
   let penColor: string = INK.black;
@@ -333,6 +343,34 @@ export function compile(scene: Scene, opt: CompileOptions = {}): Timeline {
     pen.push({ t0: at, t1: at + d, kind: "move", from: tip, to });
     tip = to;
     return at + d;
+  };
+  // Pans at the current zoom with the pen's average position over the last and next 0.6 s,
+  // easing in from the shot it starts in and settling on where the line ends.
+  const followPen = (drawn: Stroke[]) => {
+    // Lines are drawn with a sine ease, so a point at share f of the length is reached at acos(1 - 2f) / pi.
+    const when = (st: Stroke, f: number) => st.t0 + (st.text ? f : Math.acos(1 - 2 * f) / Math.PI) * (st.t1 - st.t0);
+    const track: [number, Pt][] = drawn.flatMap((st) => st.pts.map((p, i): [number, Pt] => [when(st, st.len ? st.cum[i] / st.len : 0), p]));
+    const near = (tc: number): Pt => {
+      const w = track.filter(([tk]) => Math.abs(tk - tc) <= 0.6);
+      const use = w.length ? w : [track.reduce((b, k) => (Math.abs(k[0] - tc) < Math.abs(b[0] - tc) ? k : b))];
+      return [use.reduce((sum, k) => sum + k[1][0], 0) / use.length, use.reduce((sum, k) => sum + k[1][1], 0) / use.length];
+    };
+    const t0 = Math.max(track[0][0], camFree);
+    const t1 = track[track.length - 1][0];
+    if (t1 - t0 < 0.4) return;
+    const start: Pt = [cam.x, cam.y - (H * band) / 2 / cam.zoom];
+    const end = near(t1);
+    const n = Math.ceil((t1 - t0) / 0.2);
+    const smooth = (u: number) => 0.5 - Math.cos(Math.PI * clamp(u, 0, 1)) / 2;
+    for (let j = 0; j < n; j++) {
+      const k = t0 + ((j + 1) * (t1 - t0)) / n;
+      const p = near(k);
+      const inP = lerpPt(start, p, smooth((k - t0) / 0.8));
+      const to = aim(lerpPt(inP, end, smooth((k - (t1 - 0.8)) / 0.8)), cam.zoom);
+      cams.push({ t0: t0 + (j * (t1 - t0)) / n, t1: k, from: cam, to, ease: "linear" });
+      cam = to;
+    }
+    camFree = t1;
   };
   const restPen = (at: number) => (tip === null ? at : penTo(null, at));
   const colorOf = (c: Ink | undefined) => (c === undefined ? undefined : (INK[c as keyof typeof INK] ?? c));
@@ -388,6 +426,7 @@ export function compile(scene: Scene, opt: CompileOptions = {}): Timeline {
       const box = (f: Rect): Rect => ({ x: f.x - f.w / 2, y: f.y - f.h / 2, w: f.w, h: f.h });
       const r = a.focus === "all" ? union(...drawn) : Array.isArray(a.focus) ? union(...a.focus.map(rectOf)) : box(a.focus);
       const target = fit(r, a.pad ?? 0.12, a.focus === "all" ? 2 : workZoom, a.zoom);
+      held = a.hold ?? false;
       if (!camSet) {
         cam = target;
         camSet = true;
@@ -458,9 +497,17 @@ export function compile(scene: Scene, opt: CompileOptions = {}): Timeline {
         const mid: Pt = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
         const L = dist(p0, p1);
         const bend: Pt = [mid[0] - ((p1[1] - p0[1]) / L) * curve * L, mid[1] + ((p1[0] - p0[0]) / L) * curve * L];
-        if (fromR) p0 = edgePoint(fromR, bend, 18);
-        if (toR) p1 = edgePoint(toR, bend, 22);
-        const polys = shape.arrow(p0, p1, seed, curve, 18 + width * 1.6);
+        // The ends stand 18 and 22 px off the boxes; close boxes share what room there is, or the
+        // two offsets would cross and the arrow would point back.
+        const e0 = fromR ? edgePoint(fromR, bend, 0) : p0;
+        const e1 = toR ? edgePoint(toR, bend, 0) : p1;
+        const ahead = (e1[0] - e0[0]) * (p1[0] - p0[0]) + (e1[1] - e0[1]) * (p1[1] - p0[1]) > 0;
+        const room = ahead ? dist(e0, e1) : 0;
+        if (room < 8) throw new Error(`actions[${ai}] (arrow): its ends touch or overlap, so there is no room for an arrow`);
+        const k = clamp((room - 24) / 40, 0, 1);
+        if (fromR) p0 = edgePoint(fromR, bend, 18 * k);
+        if (toR) p1 = edgePoint(toR, bend, 22 * k);
+        const polys = shape.arrow(p0, p1, seed, curve, Math.min(18 + width * 1.6, dist(p0, p1) * 0.45));
         shapePart(polys, 1700);
         context = [fromR, toR].filter((r): r is Rect => r !== null);
         els.push({ id: a.id, kind: "mark", polys, box: boundsOf(polys), width, related: [...refIndex(a.from), ...refIndex(a.to)] });
@@ -550,19 +597,34 @@ export function compile(scene: Scene, opt: CompileOptions = {}): Timeline {
     }
     drawn.push(box);
 
-    // Camera: frame the work, and what it refers to, if it would be off-screen or at the edge.
+    // Camera: frame the work and what it refers to when it is off-screen, at the edge, or would
+    // show much bigger closer up: the shot follows what is being written.
     let drawStart = t;
     const frame = union(box, ...context);
+    const mode: CameraMode = a.camera ?? (held ? "hold" : "auto");
     if (!camSet) {
       cam = fit(grow(frame, 120));
       camSet = true;
-    } else if (!inside(frame, view(cam, 0.06))) {
-      const want = fit(grow(frame, 90), 0.12, workZoom);
-      const start = Math.max(t, camFree);
-      const end = moveCam(want, start);
-      drawStart = start + (end - start) * 0.55;
+    } else if (mode === "auto") {
+      let want = fit(grow(frame, 90), 0.12, workZoom);
+      if (!inside(frame, view(cam, 0.06)) || want.zoom > cam.zoom * 1.6) {
+        // Keep the previous drawing in the shot when that costs little zoom: a heading stays with its pin.
+        const prev = drawn.length > 1 ? fit(grow(union(frame, drawn[drawn.length - 2]), 90), 0.12, workZoom) : undefined;
+        if (prev && prev.zoom >= want.zoom * 0.75) want = prev;
+        const start = Math.max(t, camFree);
+        const end = moveCam(want, start);
+        drawStart = start + (end - start) * 0.55;
+      }
+    } else if (mode === "follow") {
+      const first = parts[0].polys[0][0];
+      if (!inside(grow({ x: first[0], y: first[1], w: 0, h: 0 }, 40), view(cam, 0.2))) {
+        const start = Math.max(t, camFree);
+        const end = moveCam(aim(first, cam.zoom), start);
+        drawStart = start + (end - start) * 0.8;
+      }
     }
-    for (const e of els) elements.push({ ...e, index: ai, type: a.type, zoom: cam.zoom });
+    const offscreen = mode === "hold" && !inside(box, view(cam, 0));
+    for (const e of els) elements.push({ ...e, index: ai, type: a.type, zoom: cam.zoom, ...(offscreen && { offscreen }) });
 
     // Hand travels to the first stroke while the camera settles.
     const first = parts[0].polys[0][0];
@@ -586,6 +648,7 @@ export function compile(scene: Scene, opt: CompileOptions = {}): Timeline {
     const k = a.dur !== undefined ? a.dur / natural : 1 / ((a.speed ?? 1) * style.handSpeed);
 
     let soundStart = tt;
+    const firstStroke = strokes.length;
     plan.forEach(({ pts, p, cum, len, d, hop }, i) => {
       d *= k;
       strokes.push({ pts, cum, len, t0: tt, t1: tt + d, color, width: p.width, text: p.text });
@@ -604,6 +667,7 @@ export function compile(scene: Scene, opt: CompileOptions = {}): Timeline {
       }
     });
     sounds.push({ t0: soundStart, t1: tt, kind: plan[plan.length - 1].p.text ? "write" : "line" });
+    if (mode === "follow" && camSet) followPen(strokes.slice(firstStroke));
     beat(tt, a.id);
     t = tt + (a.gap ?? 0.35);
   }

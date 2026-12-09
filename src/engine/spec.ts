@@ -63,9 +63,14 @@ const COMMON: Record<string, Field> = {
   gap: num(0, 10, "Seconds of stillness after this action.", { default: 0.35 }),
   speed: num(0.25, 10, "Hand speed multiplier for this action: 2 draws it in half the time, pen lifts included.", { default: 1 }),
   dur: num(0.2, 120, "Seconds the strokes take, from the first touch to the last lift. Overrides speed and handSpeed: use it to keep a big map or a hatching short."),
+  camera: {
+    t: "enum",
+    values: ["auto", "hold", "follow"],
+    doc: "What the camera does while this is drawn. auto: moves to it when it is off-screen, at the edge, or would show much bigger closer up. hold: keeps the current shot (pins on a wide map). follow: keeps the zoom and pans with the pen (a route between two places). Default: hold after a camera action with hold, else auto.",
+  },
 };
 const pick = (...keys: string[]) => Object.fromEntries(keys.map((k) => [k, COMMON[k]]));
-const DRAW = pick("id", "color", "width", "at", "say", "gap", "speed", "dur");
+const DRAW = pick("id", "color", "width", "at", "say", "gap", "speed", "dur", "camera");
 
 /** oneOf: exactly one of these field groups. anyOf: at least one of these fields. */
 export type ActionSpec = { doc: string; fields: Record<string, Field>; oneOf?: string[][]; anyOf?: string[] };
@@ -201,12 +206,13 @@ export const ACTIONS: Record<string, ActionSpec> = {
     },
   },
   camera: {
-    doc: "Ask for a shot. Usually unnecessary: the camera frames new work by itself. Use it for a closing wide shot or a dramatic push-in. A leading camera action sets the opening framing.",
+    doc: "Ask for a shot. Usually unnecessary: the camera frames new work by itself, zooming in to what is being written. Use it for a wide shot, a closing shot or a dramatic push-in. A leading camera action sets the opening framing.",
     fields: {
       focus: { t: "focus", required: true, doc: '"all", a list of earlier ids, or a box {x, y, w, h} centred on (x, y), like rect.' },
       zoom: num(0.3, 3, "Force this zoom instead of fitting the focus."),
       dur: num(0.3, 8, "Seconds the move takes. Default: from the distance."),
       pad: num(0, 0.4, "Margin around the focus as a share of the frame.", { default: 0.12 }),
+      hold: { t: "boolean", doc: "Keep this shot while the drawings after it are made, until the next camera action. A drawing with camera auto or follow still moves it.", default: false },
       ...pick("at", "say", "gap"),
     },
   },
@@ -326,6 +332,7 @@ export const CODES: Record<string, { severity: "error" | "warning"; doc: string 
   "ref.forward": { severity: "error", doc: "A reference to an id that is drawn later; reorder." },
   "arrow.same_ends": { severity: "error", doc: "An arrow from a place to itself." },
   "camera.nothing_drawn": { severity: "error", doc: 'camera focus "all" before anything is drawn.' },
+  "camera.held_offscreen": { severity: "warning", doc: "A drawing made under a held shot is partly or wholly outside the frame." },
   "narration.file_missing": { severity: "error", doc: "narration.subtitles or narration.audio names a file that is not there." },
   "narration.file_type": { severity: "error", doc: "The subtitles or audio file has an extension whiteboard cannot read." },
   "narration.parse_error": { severity: "error", doc: "The subtitles file has unreadable or broken cues." },

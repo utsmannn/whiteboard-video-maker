@@ -430,10 +430,15 @@ const COMMON = {
   },
   gap: num(0, 10, "Seconds of stillness after this action.", { default: 0.35 }),
   speed: num(0.25, 10, "Hand speed multiplier for this action: 2 draws it in half the time, pen lifts included.", { default: 1 }),
-  dur: num(0.2, 120, "Seconds the strokes take, from the first touch to the last lift. Overrides speed and handSpeed: use it to keep a big map or a hatching short.")
+  dur: num(0.2, 120, "Seconds the strokes take, from the first touch to the last lift. Overrides speed and handSpeed: use it to keep a big map or a hatching short."),
+  camera: {
+    t: "enum",
+    values: ["auto", "hold", "follow"],
+    doc: "What the camera does while this is drawn. auto: moves to it when it is off-screen, at the edge, or would show much bigger closer up. hold: keeps the current shot (pins on a wide map). follow: keeps the zoom and pans with the pen (a route between two places). Default: hold after a camera action with hold, else auto."
+  }
 };
 const pick = (...keys) => Object.fromEntries(keys.map((k) => [k, COMMON[k]]));
-const DRAW = pick("id", "color", "width", "at", "say", "gap", "speed", "dur");
+const DRAW = pick("id", "color", "width", "at", "say", "gap", "speed", "dur", "camera");
 const ACTIONS = {
   write: {
     doc: "Handwrite text. (x, y) is the middle of the text block; align picks which side x sits on. Use \\n for new lines.",
@@ -565,12 +570,13 @@ const ACTIONS = {
     }
   },
   camera: {
-    doc: "Ask for a shot. Usually unnecessary: the camera frames new work by itself. Use it for a closing wide shot or a dramatic push-in. A leading camera action sets the opening framing.",
+    doc: "Ask for a shot. Usually unnecessary: the camera frames new work by itself, zooming in to what is being written. Use it for a wide shot, a closing shot or a dramatic push-in. A leading camera action sets the opening framing.",
     fields: {
       focus: { t: "focus", required: true, doc: '"all", a list of earlier ids, or a box {x, y, w, h} centred on (x, y), like rect.' },
       zoom: num(0.3, 3, "Force this zoom instead of fitting the focus."),
       dur: num(0.3, 8, "Seconds the move takes. Default: from the distance."),
       pad: num(0, 0.4, "Margin around the focus as a share of the frame.", { default: 0.12 }),
+      hold: { t: "boolean", doc: "Keep this shot while the drawings after it are made, until the next camera action. A drawing with camera auto or follow still moves it.", default: false },
       ...pick("at", "say", "gap")
     }
   },
@@ -707,6 +713,7 @@ const CODES = {
   "ref.forward": { severity: "error", doc: "A reference to an id that is drawn later; reorder." },
   "arrow.same_ends": { severity: "error", doc: "An arrow from a place to itself." },
   "camera.nothing_drawn": { severity: "error", doc: 'camera focus "all" before anything is drawn.' },
+  "camera.held_offscreen": { severity: "warning", doc: "A drawing made under a held shot is partly or wholly outside the frame." },
   "narration.file_missing": { severity: "error", doc: "narration.subtitles or narration.audio names a file that is not there." },
   "narration.file_type": { severity: "error", doc: "The subtitles or audio file has an extension whiteboard cannot read." },
   "narration.parse_error": { severity: "error", doc: "The subtitles file has unreadable or broken cues." },
@@ -5155,6 +5162,7 @@ function compile(scene, opt = {}) {
     const above = h * (1 - band);
     return { x: c.x - w / 2 + w * inset, y: c.y - h / 2 + above * inset, w: w * (1 - 2 * inset), h: above * (1 - 2 * inset) };
   };
+  const aim = (p, zoom) => ({ x: p[0], y: p[1] + H * band / 2 / zoom, zoom });
   const inside = (r, v) => r.x >= v.x && r.y >= v.y && r.x + r.w <= v.x + v.w && r.y + r.h <= v.y + v.h;
   const camDur = (a, b) => {
     const d = Math.hypot(b.x - a.x, b.y - a.y) * Math.min(a.zoom, b.zoom) / W + Math.abs(Math.log(b.zoom / a.zoom));
@@ -5163,6 +5171,7 @@ function compile(scene, opt = {}) {
   let cam = { x: 0, y: 0, zoom: workZoom };
   let camSet = false;
   let camFree = 0;
+  let held = false;
   let t = 0.5;
   let tip = null;
   let penColor = INK.black;
@@ -5182,6 +5191,31 @@ function compile(scene, opt = {}) {
     pen.push({ t0: at, t1: at + d, kind: "move", from: tip, to });
     tip = to;
     return at + d;
+  };
+  const followPen = (drawn2) => {
+    const when = (st, f) => st.t0 + (st.text ? f : Math.acos(1 - 2 * f) / Math.PI) * (st.t1 - st.t0);
+    const track = drawn2.flatMap((st) => st.pts.map((p, i) => [when(st, st.len ? st.cum[i] / st.len : 0), p]));
+    const near = (tc) => {
+      const w = track.filter(([tk]) => Math.abs(tk - tc) <= 0.6);
+      const use = w.length ? w : [track.reduce((b, k) => Math.abs(k[0] - tc) < Math.abs(b[0] - tc) ? k : b)];
+      return [use.reduce((sum, k) => sum + k[1][0], 0) / use.length, use.reduce((sum, k) => sum + k[1][1], 0) / use.length];
+    };
+    const t0 = Math.max(track[0][0], camFree);
+    const t1 = track[track.length - 1][0];
+    if (t1 - t0 < 0.4) return;
+    const start = [cam.x, cam.y - H * band / 2 / cam.zoom];
+    const end = near(t1);
+    const n = Math.ceil((t1 - t0) / 0.2);
+    const smooth = (u) => 0.5 - Math.cos(Math.PI * clamp(u, 0, 1)) / 2;
+    for (let j = 0; j < n; j++) {
+      const k = t0 + (j + 1) * (t1 - t0) / n;
+      const p = near(k);
+      const inP = lerpPt(start, p, smooth((k - t0) / 0.8));
+      const to = aim(lerpPt(inP, end, smooth((k - (t1 - 0.8)) / 0.8)), cam.zoom);
+      cams.push({ t0: t0 + j * (t1 - t0) / n, t1: k, from: cam, to, ease: "linear" });
+      cam = to;
+    }
+    camFree = t1;
   };
   const restPen = (at) => tip === null ? at : penTo(null, at);
   const colorOf = (c) => c === void 0 ? void 0 : INK[c] ?? c;
@@ -5228,6 +5262,7 @@ function compile(scene, opt = {}) {
       const box2 = (f) => ({ x: f.x - f.w / 2, y: f.y - f.h / 2, w: f.w, h: f.h });
       const r = a.focus === "all" ? union(...drawn) : Array.isArray(a.focus) ? union(...a.focus.map(rectOf)) : box2(a.focus);
       const target = fit(r, a.pad ?? 0.12, a.focus === "all" ? 2 : workZoom, a.zoom);
+      held = a.hold ?? false;
       if (!camSet) {
         cam = target;
         camSet = true;
@@ -5286,9 +5321,15 @@ function compile(scene, opt = {}) {
         const mid = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
         const L = dist(p0, p1);
         const bend = [mid[0] - (p1[1] - p0[1]) / L * curve * L, mid[1] + (p1[0] - p0[0]) / L * curve * L];
-        if (fromR) p0 = edgePoint(fromR, bend, 18);
-        if (toR) p1 = edgePoint(toR, bend, 22);
-        const polys = arrow(p0, p1, seed, curve, 18 + width * 1.6);
+        const e0 = fromR ? edgePoint(fromR, bend, 0) : p0;
+        const e1 = toR ? edgePoint(toR, bend, 0) : p1;
+        const ahead = (e1[0] - e0[0]) * (p1[0] - p0[0]) + (e1[1] - e0[1]) * (p1[1] - p0[1]) > 0;
+        const room = ahead ? dist(e0, e1) : 0;
+        if (room < 8) throw new Error(`actions[${ai}] (arrow): its ends touch or overlap, so there is no room for an arrow`);
+        const k2 = clamp((room - 24) / 40, 0, 1);
+        if (fromR) p0 = edgePoint(fromR, bend, 18 * k2);
+        if (toR) p1 = edgePoint(toR, bend, 22 * k2);
+        const polys = arrow(p0, p1, seed, curve, Math.min(18 + width * 1.6, dist(p0, p1) * 0.45));
         shapePart(polys, 1700);
         context = [fromR, toR].filter((r) => r !== null);
         els.push({ id: a.id, kind: "mark", polys, box: boundsOf(polys), width, related: [...refIndex(a.from), ...refIndex(a.to)] });
@@ -5374,16 +5415,29 @@ function compile(scene, opt = {}) {
     drawn.push(box);
     let drawStart = t;
     const frame = union(box, ...context);
+    const mode = a.camera ?? (held ? "hold" : "auto");
     if (!camSet) {
       cam = fit(grow(frame, 120));
       camSet = true;
-    } else if (!inside(frame, view(cam, 0.06))) {
-      const want = fit(grow(frame, 90), 0.12, workZoom);
-      const start = Math.max(t, camFree);
-      const end = moveCam(want, start);
-      drawStart = start + (end - start) * 0.55;
+    } else if (mode === "auto") {
+      let want = fit(grow(frame, 90), 0.12, workZoom);
+      if (!inside(frame, view(cam, 0.06)) || want.zoom > cam.zoom * 1.6) {
+        const prev = drawn.length > 1 ? fit(grow(union(frame, drawn[drawn.length - 2]), 90), 0.12, workZoom) : void 0;
+        if (prev && prev.zoom >= want.zoom * 0.75) want = prev;
+        const start = Math.max(t, camFree);
+        const end = moveCam(want, start);
+        drawStart = start + (end - start) * 0.55;
+      }
+    } else if (mode === "follow") {
+      const first2 = parts[0].polys[0][0];
+      if (!inside(grow({ x: first2[0], y: first2[1], w: 0, h: 0 }, 40), view(cam, 0.2))) {
+        const start = Math.max(t, camFree);
+        const end = moveCam(aim(first2, cam.zoom), start);
+        drawStart = start + (end - start) * 0.8;
+      }
     }
-    for (const e of els) elements.push({ ...e, index: ai, type: a.type, zoom: cam.zoom });
+    const offscreen = mode === "hold" && !inside(box, view(cam, 0));
+    for (const e of els) elements.push({ ...e, index: ai, type: a.type, zoom: cam.zoom, ...offscreen && { offscreen } });
     const first = parts[0].polys[0][0];
     const travel = tip === null ? 0.55 : clamp(0.12 + dist(tip, first) / 2200, 0.12, 0.6);
     let tt = penTo(first, Math.max(t, drawStart - travel), travel);
@@ -5402,6 +5456,7 @@ function compile(scene, opt = {}) {
     const natural = plan.reduce((sum, s) => sum + s.d + s.hop, 0);
     const k = a.dur !== void 0 ? a.dur / natural : 1 / ((a.speed ?? 1) * style.handSpeed);
     let soundStart = tt;
+    const firstStroke = strokes.length;
     plan.forEach(({ pts, p, cum, len, d, hop }, i) => {
       d *= k;
       strokes.push({ pts, cum, len, t0: tt, t1: tt + d, color, width: p.width, text: p.text });
@@ -5419,6 +5474,7 @@ function compile(scene, opt = {}) {
       }
     });
     sounds.push({ t0: soundStart, t1: tt, kind: plan[plan.length - 1].p.text ? "write" : "line" });
+    if (mode === "follow" && camSet) followPen(strokes.slice(firstStroke));
     beat(tt, a.id);
     t = tt + (a.gap ?? 0.35);
   }
@@ -5488,9 +5544,10 @@ function plannedCam(tl, t) {
       continue;
     }
     const u = (t - m.t0) / (m.t1 - m.t0);
-    const e = camEase(u);
     const a = m.from;
     const b = m.to;
+    if (m.ease === "linear") return { x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), zoom: Math.exp(lerp(Math.log(a.zoom), Math.log(b.zoom), u)) };
+    const e = camEase(u);
     const travel = Math.hypot(b.x - a.x, b.y - a.y) * Math.min(a.zoom, b.zoom) / tl.width;
     const pull = 1 - Math.min(0.14, travel * 0.12) * Math.sin(Math.PI * u);
     return {
