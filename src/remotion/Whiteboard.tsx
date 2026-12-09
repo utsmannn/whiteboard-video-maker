@@ -4,15 +4,16 @@ import { cameraAt, cameraTransform, penAt, strokePath, toScreen } from "../engin
 import { captionPages } from "../engine/narration";
 import { rng } from "../engine/random";
 import type { Cue } from "../engine/time";
+import { THEMES } from "../engine/theme";
 import { Scene, Timeline, compile } from "../engine/timeline";
 import { BoardDefs, BoardSurface, Glare } from "./Board";
-import { Marker, Pointer, ToolDefs } from "./Tools";
+import { Chalk, Marker, Pointer, ToolDefs } from "./Tools";
 
-const Ink: React.FC<{ tl: Timeline; t: number }> = ({ tl, t }) => (
-  <g filter="url(#marker-ink)" strokeLinecap="round" strokeLinejoin="round" fill="none">
+const Ink: React.FC<{ tl: Timeline; t: number; chalk: boolean }> = ({ tl, t, chalk }) => (
+  <g filter={chalk ? "url(#chalk-ink)" : "url(#marker-ink)"} strokeLinecap="round" strokeLinejoin="round" fill="none">
     {tl.strokes.map((s, i) => {
       const d = s.t0 <= t ? strokePath(s, t) : null;
-      return d ? <path key={i} d={d} stroke={s.color} strokeWidth={s.width} opacity={0.93} /> : null;
+      return d ? <path key={i} d={d} stroke={s.color} strokeWidth={chalk ? s.width * 1.15 : s.width} opacity={chalk ? 0.9 : 0.93} /> : null;
     })}
   </g>
 );
@@ -76,19 +77,21 @@ export const WhiteboardFrame: React.FC<{ tl: Timeline; t: number; fps: number }>
   const toolScale = Math.sqrt(cam.zoom / 1.35) * (Math.min(W, H) / 1080);
   const pointer = tl.pointers.find((g) => t >= g.t0 && t <= g.t1);
   const pointerAt = pointer ? toScreen(pointer.target, cam, W, H) : null;
+  const theme = THEMES[tl.style.theme];
+  const Tool = theme.chalk ? Chalk : Marker;
   return (
     <div style={{ position: "relative", width: W, height: H, overflow: "hidden" }}>
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ display: "block" }}>
-        <BoardDefs />
+        <BoardDefs vignette={theme.vignette} chalk={theme.chalk} />
         <ToolDefs />
-        <rect width={W} height={H} fill="#f3f3ef" />
+        <rect width={W} height={H} fill={theme.board} />
         <g transform={cameraTransform(cam, W, H)}>
-          <BoardSurface wear={tl.style.wear} font={tl.style.font} />
-          <Ink tl={tl} t={t} />
+          <BoardSurface wear={tl.style.wear} font={tl.style.font} theme={theme} />
+          <Ink tl={tl} t={t} chalk={theme.chalk} />
         </g>
-        <Glare x={cam.x * cam.zoom} y={cam.y * cam.zoom} W={W} H={H} />
+        <Glare x={cam.x * cam.zoom} y={cam.y * cam.zoom} W={W} H={H} strength={theme.glare} />
         {pointer && pointerAt ? <Pointer g={pointer} t={t} x={pointerAt[0]} y={pointerAt[1]} scale={toolScale} /> : null}
-        {pen.visible ? <Marker x={pen.x} y={pen.y} lift={pen.lift} tilt={pen.tilt} color={pen.color} scale={toolScale} /> : null}
+        {pen.visible ? <Tool x={pen.x} y={pen.y} lift={pen.lift} tilt={pen.tilt} color={pen.color} scale={toolScale} /> : null}
       </svg>
       {tl.captions ? <Captions tl={tl} t={t} /> : null}
     </div>
@@ -96,17 +99,21 @@ export const WhiteboardFrame: React.FC<{ tl: Timeline; t: number; fps: number }>
 };
 
 // Seconds in each file; an offset leaves room for the whole span, and longer spans loop.
-const SOUNDS = { write: { src: "marker.wav", seconds: 6 }, line: { src: "line.wav", seconds: 4 } };
+const SOUNDS = {
+  marker: { write: { src: "marker.wav", seconds: 6 }, line: { src: "line.wav", seconds: 4 } },
+  chalk: { write: { src: "chalk-write.wav", seconds: 6 }, line: { src: "chalk-line.wav", seconds: 4 } },
+};
 
 const MarkerSounds: React.FC<{ tl: Timeline }> = ({ tl }) => {
   const { fps } = useVideoConfig();
   const r = rng(7);
+  const set = THEMES[tl.style.theme].chalk ? SOUNDS.chalk : SOUNDS.marker;
   return (
     <>
       {tl.sounds.map((s, i) => {
         const from = Math.round(s.t0 * fps);
         const dur = Math.max(2, Math.round((s.t1 - s.t0) * fps));
-        const file = SOUNDS[s.kind];
+        const file = set[s.kind];
         const room = Math.floor(file.seconds * fps) - dur;
         const offset = room > 0 ? Math.floor(r() * room) : 0;
         const gain = 0.45 + r() * 0.15;
@@ -135,7 +142,7 @@ export const Whiteboard: React.FC<WhiteboardProps> = ({ scene, sound = true }) =
   const { fps } = useVideoConfig();
   const tl = useMemo(() => compile(scene), [scene]);
   return (
-    <AbsoluteFill style={{ backgroundColor: "#f3f3ef" }}>
+    <AbsoluteFill style={{ backgroundColor: THEMES[tl.style.theme].board }}>
       <WhiteboardFrame tl={tl} t={frame / fps} fps={fps} />
       {sound ? <MarkerSounds tl={tl} /> : null}
     </AbsoluteFill>

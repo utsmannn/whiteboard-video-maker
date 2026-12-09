@@ -888,10 +888,46 @@ function strokesTouch(a, b, d) {
 }
 var textGap = (size) => Math.max(5, size * 0.13);
 
+// src/engine/theme.ts
+var COLORS = ["black", "blue", "red", "green", "yellow", "white"];
+var CHALK_INK = {
+  black: "#efeee6",
+  white: "#efeee6",
+  blue: "#a6d0f2",
+  red: "#f5a3a3",
+  green: "#b2e3a4",
+  yellow: "#f6e08a"
+};
+var THEMES = {
+  whiteboard: {
+    board: "#f3f3ef",
+    wear: "#6f7b88",
+    wearStrength: 1,
+    ink: { black: "#22252b", white: "#22252b", blue: "#1f4fb4", red: "#cf3530", green: "#1d8049", yellow: "#b07800" },
+    chalk: false,
+    glare: 1,
+    vignette: "#3a3f47"
+  },
+  chalkboard: { board: "#2a2e2d", wear: "#e4e6e0", wearStrength: 1.6, ink: CHALK_INK, chalk: true, glare: 0.18, vignette: "#0b0d0c" },
+  greenboard: { board: "#234035", wear: "#e1e8e2", wearStrength: 1.6, ink: CHALK_INK, chalk: true, glare: 0.18, vignette: "#07110d" }
+};
+var THEME_NAMES = Object.keys(THEMES);
+var inkOf = (theme, c) => theme.ink[c] ?? c;
+var luminance = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 // src/engine/spec.ts
 var COORD = 8e3;
 var num = (min, max, doc, extra = {}) => ({ t: "number", min, max, doc, ...extra });
-var COLORS = ["black", "blue", "red", "green"];
 var ID_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 var SIDES = ["auto", "top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right"];
 var SUBTITLE_EXTS = [".srt", ".vtt"];
@@ -904,7 +940,7 @@ var LONG_DURATION = 1200;
 var TIME_DOC = 'seconds (90) or a time string: "90s", "2m", "1m30s", "1:30", "01:02:03.5"';
 var COMMON = {
   id: { t: "id", doc: "Name for this drawing, so later actions can target it. Letters, digits, - and _; starts with a letter." },
-  color: { t: "color", doc: `Marker colour: ${COLORS.join(", ")} or #rrggbb. Default: the current pen (see pen).` },
+  color: { t: "color", doc: `Marker colour: ${COLORS.join(", ")} or #rrggbb. Names follow the theme (see style.theme). Default: the current pen (see pen).` },
   width: num(1, 30, "Marker width in board px. Text picks its own from its size. Default: the current pen, else 6."),
   at: {
     t: "time",
@@ -1120,6 +1156,12 @@ var ACTION_ALIASES = {
   speak: "say (a field on any action, not an action)"
 };
 var STYLE = {
+  theme: {
+    t: "enum",
+    values: THEME_NAMES,
+    doc: "The board: whiteboard (white, marker), chalkboard (black slate, chalk) or greenboard (green slate, chalk). Named colours follow it, so black and white both draw white chalk on slate.",
+    default: "whiteboard"
+  },
   font: { t: "font", doc: "Handwriting font for every write (see `whiteboard fonts`).", default: "EMSTech" },
   messiness: num(0, 1, "0 = typeset letters, 1 = loose hand.", { default: 0.8 }),
   wear: num(0, 1, "0 = brand-new board, 1 = used daily (grain, eraser swirls, ghost writing).", { default: 0.6 }),
@@ -1204,6 +1246,7 @@ var CODES = {
   "arrow.same_ends": { severity: "error", doc: "An arrow from a place to itself." },
   "camera.nothing_drawn": { severity: "error", doc: 'camera focus "all" before anything is drawn.' },
   "camera.held_offscreen": { severity: "warning", doc: "A drawing made under a held shot is partly or wholly outside the frame." },
+  "color.low_contrast": { severity: "warning", doc: "A colour that barely shows on this theme's board." },
   "narration.file_missing": { severity: "error", doc: "narration.subtitles or narration.audio names a file that is not there." },
   "narration.file_type": { severity: "error", doc: "The subtitles or audio file has an extension whiteboard cannot read." },
   "narration.parse_error": { severity: "error", doc: "The subtitles file has unreadable or broken cues." },
@@ -2506,13 +2549,8 @@ function place(raw, o) {
 }
 
 // src/engine/timeline.ts
-var INK = {
-  black: "#22252b",
-  blue: "#1f4fb4",
-  red: "#cf3530",
-  green: "#1d8049"
-};
 var DEFAULT_STYLE = {
+  theme: "whiteboard",
   font: DEFAULT_FONT,
   messiness: 0.8,
   wear: 0.6,
@@ -2628,7 +2666,8 @@ function compile(scene, opt = {}) {
   let held = false;
   let t = 0.5;
   let tip = null;
-  let penColor = INK.black;
+  const theme = THEMES[style.theme];
+  let penColor = theme.ink.black;
   let penWidth;
   let spoken = 0;
   let speechFree = 0;
@@ -2672,7 +2711,7 @@ function compile(scene, opt = {}) {
     camFree = t1;
   };
   const restPen = (at) => tip === null ? at : penTo(null, at);
-  const colorOf = (c) => c === void 0 ? void 0 : INK[c] ?? c;
+  const colorOf = (c) => c === void 0 ? void 0 : inkOf(theme, c);
   for (let ai = 0; ai < script.length; ai++) {
     const a = script[ai];
     let asked;
@@ -3546,6 +3585,18 @@ function gate(input, opts = {}) {
         hint: "Fine if the last shot is an overview; otherwise make the text larger or the board more compact."
       });
   }
+  const theme = THEMES[tl.style.theme];
+  scene.actions.forEach((act, i) => {
+    const c = act.color;
+    if (typeof c !== "string") return;
+    const ink = inkOf(theme, c);
+    if (/^#[0-9a-fA-F]{6}$/.test(ink) && contrast(ink, theme.board) < 2)
+      warn("color.low_contrast", `actions[${i}].color ${c} barely shows on a ${tl.style.theme}.`, {
+        path: `actions[${i}].color`,
+        action: i,
+        hint: theme.chalk ? "Use a named colour: they map to chalk that shows on slate." : "Use black, blue, red or green, or a darker #rrggbb."
+      });
+  });
   const held = new Set(tl.elements.filter((e) => e.offscreen).map((e) => e.index));
   for (const i of held)
     warn("camera.held_offscreen", `actions[${i}] (${scene.actions[i].type}) is drawn outside the held shot.`, {

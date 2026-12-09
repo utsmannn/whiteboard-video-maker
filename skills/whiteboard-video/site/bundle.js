@@ -1,7 +1,7 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
-/***/ 5157
+/***/ 1219
 (__unused_webpack_module, __unused_webpack___webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -398,10 +398,48 @@ function layoutText(text, o) {
   return { strokes, letters, bounds: boundsOf(strokes), box: union(...lineBoxes) };
 }
 
+;// ./src/engine/theme.ts
+const COLORS = ["black", "blue", "red", "green", "yellow", "white"];
+const CHALK_INK = {
+  black: "#efeee6",
+  white: "#efeee6",
+  blue: "#a6d0f2",
+  red: "#f5a3a3",
+  green: "#b2e3a4",
+  yellow: "#f6e08a"
+};
+const THEMES = {
+  whiteboard: {
+    board: "#f3f3ef",
+    wear: "#6f7b88",
+    wearStrength: 1,
+    ink: { black: "#22252b", white: "#22252b", blue: "#1f4fb4", red: "#cf3530", green: "#1d8049", yellow: "#b07800" },
+    chalk: false,
+    glare: 1,
+    vignette: "#3a3f47"
+  },
+  chalkboard: { board: "#2a2e2d", wear: "#e4e6e0", wearStrength: 1.6, ink: CHALK_INK, chalk: true, glare: 0.18, vignette: "#0b0d0c" },
+  greenboard: { board: "#234035", wear: "#e1e8e2", wearStrength: 1.6, ink: CHALK_INK, chalk: true, glare: 0.18, vignette: "#07110d" }
+};
+const THEME_NAMES = Object.keys(THEMES);
+const inkOf = (theme, c) => theme.ink[c] ?? c;
+const luminance = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 ;// ./src/engine/spec.ts
 const COORD = 8e3;
 const num = (min, max, doc, extra = {}) => ({ t: "number", min, max, doc, ...extra });
-const COLORS = ["black", "blue", "red", "green"];
+
+
 const ID_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 const SIDES = ["auto", "top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right"];
 const SUBTITLE_EXTS = [".srt", ".vtt"];
@@ -414,7 +452,7 @@ const LONG_DURATION = 1200;
 const TIME_DOC = 'seconds (90) or a time string: "90s", "2m", "1m30s", "1:30", "01:02:03.5"';
 const COMMON = {
   id: { t: "id", doc: "Name for this drawing, so later actions can target it. Letters, digits, - and _; starts with a letter." },
-  color: { t: "color", doc: `Marker colour: ${COLORS.join(", ")} or #rrggbb. Default: the current pen (see pen).` },
+  color: { t: "color", doc: `Marker colour: ${COLORS.join(", ")} or #rrggbb. Names follow the theme (see style.theme). Default: the current pen (see pen).` },
   width: num(1, 30, "Marker width in board px. Text picks its own from its size. Default: the current pen, else 6."),
   at: {
     t: "time",
@@ -630,6 +668,12 @@ const ACTION_ALIASES = {
   speak: "say (a field on any action, not an action)"
 };
 const STYLE = {
+  theme: {
+    t: "enum",
+    values: THEME_NAMES,
+    doc: "The board: whiteboard (white, marker), chalkboard (black slate, chalk) or greenboard (green slate, chalk). Named colours follow it, so black and white both draw white chalk on slate.",
+    default: "whiteboard"
+  },
   font: { t: "font", doc: "Handwriting font for every write (see `whiteboard fonts`).", default: "EMSTech" },
   messiness: num(0, 1, "0 = typeset letters, 1 = loose hand.", { default: 0.8 }),
   wear: num(0, 1, "0 = brand-new board, 1 = used daily (grain, eraser swirls, ghost writing).", { default: 0.6 }),
@@ -714,6 +758,7 @@ const CODES = {
   "arrow.same_ends": { severity: "error", doc: "An arrow from a place to itself." },
   "camera.nothing_drawn": { severity: "error", doc: 'camera focus "all" before anything is drawn.' },
   "camera.held_offscreen": { severity: "warning", doc: "A drawing made under a held shot is partly or wholly outside the frame." },
+  "color.low_contrast": { severity: "warning", doc: "A colour that barely shows on this theme's board." },
   "narration.file_missing": { severity: "error", doc: "narration.subtitles or narration.audio names a file that is not there." },
   "narration.file_type": { severity: "error", doc: "The subtitles or audio file has an extension whiteboard cannot read." },
   "narration.parse_error": { severity: "error", doc: "The subtitles file has unreadable or broken cues." },
@@ -5050,13 +5095,9 @@ function place(raw, o) {
 
 
 
-const INK = {
-  black: "#22252b",
-  blue: "#1f4fb4",
-  red: "#cf3530",
-  green: "#1d8049"
-};
+
 const DEFAULT_STYLE = {
+  theme: "whiteboard",
   font: DEFAULT_FONT,
   messiness: 0.8,
   wear: 0.6,
@@ -5174,7 +5215,8 @@ function compile(scene, opt = {}) {
   let held = false;
   let t = 0.5;
   let tip = null;
-  let penColor = INK.black;
+  const theme = THEMES[style.theme];
+  let penColor = theme.ink.black;
   let penWidth;
   let spoken = 0;
   let speechFree = 0;
@@ -5218,7 +5260,7 @@ function compile(scene, opt = {}) {
     camFree = t1;
   };
   const restPen = (at) => tip === null ? at : penTo(null, at);
-  const colorOf = (c) => c === void 0 ? void 0 : INK[c] ?? c;
+  const colorOf = (c) => c === void 0 ? void 0 : inkOf(theme, c);
   for (let ai = 0; ai < script.length; ai++) {
     const a = script[ai];
     let asked;
@@ -5699,7 +5741,7 @@ const GHOST_WORDS = [
   "OK",
   "beta"
 ];
-const BoardSurface = ({ wear, font }) => {
+const BoardSurface = ({ wear, font, theme }) => {
   const { swirls, ghosts, scuffs } = (0,react.useMemo)(() => {
     const r = rng(1234);
     const swirls2 = Array.from({ length: 40 }, (_, i) => {
@@ -5710,8 +5752,8 @@ const BoardSurface = ({ wear, font }) => {
       const turns = 3 + Math.floor(r() * 5);
       const ang = (r() - 0.5) * 0.5;
       const pts = [];
-      for (let k = 0; k <= turns * 8; k++) {
-        const u = k / (turns * 8);
+      for (let k2 = 0; k2 <= turns * 8; k2++) {
+        const u = k2 / (turns * 8);
         const along = u * len;
         const across = Math.sin(u * turns * Math.PI * 2) * amp + Math.sin(u * Math.PI) * amp * 0.6;
         pts.push(`${(x + along * Math.cos(ang) - across * Math.sin(ang)).toFixed(0)} ${(y + along * Math.sin(ang) + across * Math.cos(ang)).toFixed(0)}`);
@@ -5738,22 +5780,25 @@ const BoardSurface = ({ wear, font }) => {
     });
     return { swirls: swirls2, ghosts: ghosts2, scuffs: scuffs2 };
   }, [font]);
-  return /* @__PURE__ */ react.createElement("g", null, /* @__PURE__ */ react.createElement("rect", { x: -2e4, y: -2e4, width: 4e4, height: 4e4, fill: "#f3f3ef" }), /* @__PURE__ */ react.createElement("rect", { x: -2e4, y: -2e4, width: 4e4, height: 4e4, fill: "url(#board-texture)", opacity: Math.min(1, wear * 1.1) }), /* @__PURE__ */ react.createElement("g", { filter: "url(#eraser-blur)", fill: "none", strokeLinecap: "round", strokeLinejoin: "round" }, swirls.map((s) => /* @__PURE__ */ react.createElement("path", { key: s.key, d: s.d, stroke: "#7b8692", strokeWidth: s.w, opacity: s.o * wear }))), /* @__PURE__ */ react.createElement("g", { filter: "url(#ghost-blur)", fill: "none", strokeLinecap: "round", strokeLinejoin: "round" }, ghosts.map((g) => /* @__PURE__ */ react.createElement("path", { key: g.key, d: g.d, stroke: "#6f7b88", strokeWidth: g.w, opacity: g.o * wear })), scuffs.map((s) => /* @__PURE__ */ react.createElement("path", { key: s.key, d: s.d, stroke: "#6f7b88", strokeWidth: 4, opacity: s.o * wear }))));
+  const k = wear * theme.wearStrength;
+  return /* @__PURE__ */ react.createElement("g", null, /* @__PURE__ */ react.createElement("rect", { x: -2e4, y: -2e4, width: 4e4, height: 4e4, fill: theme.board }), /* @__PURE__ */ react.createElement("rect", { x: -2e4, y: -2e4, width: 4e4, height: 4e4, fill: theme.chalk ? "url(#board-dust)" : "url(#board-texture)", opacity: Math.min(1, wear * 1.1) }), /* @__PURE__ */ react.createElement("g", { filter: "url(#eraser-blur)", fill: "none", strokeLinecap: "round", strokeLinejoin: "round" }, swirls.map((s) => /* @__PURE__ */ react.createElement("path", { key: s.key, d: s.d, stroke: theme.wear, strokeWidth: s.w, opacity: s.o * k }))), /* @__PURE__ */ react.createElement("g", { filter: "url(#ghost-blur)", fill: "none", strokeLinecap: "round", strokeLinejoin: "round" }, ghosts.map((g) => /* @__PURE__ */ react.createElement("path", { key: g.key, d: g.d, stroke: theme.wear, strokeWidth: g.w, opacity: g.o * k })), scuffs.map((s) => /* @__PURE__ */ react.createElement("path", { key: s.key, d: s.d, stroke: theme.wear, strokeWidth: 4, opacity: s.o * k }))));
 };
-const Glare = ({ x, y, W, H }) => {
+const Glare = ({ x, y, W, H, strength }) => {
   const gx = W * 0.3 - x * 0.06;
   const gy = H * 0.15 - y * 0.04;
-  return /* @__PURE__ */ react.createElement("g", { pointerEvents: "none" }, /* @__PURE__ */ react.createElement("ellipse", { cx: gx, cy: gy, rx: W * 0.5, ry: H * 0.36, fill: "url(#glare)" }), /* @__PURE__ */ react.createElement("ellipse", { cx: gx + W * 0.62, cy: gy + H * 0.55, rx: W * 0.32, ry: H * 0.12, transform: `rotate(-14 ${gx + W * 0.62} ${gy + H * 0.55})`, fill: "url(#glare)", opacity: 0.55 }), /* @__PURE__ */ react.createElement("rect", { width: W, height: H, fill: "url(#vignette)" }));
+  return /* @__PURE__ */ react.createElement("g", { pointerEvents: "none" }, /* @__PURE__ */ react.createElement("ellipse", { cx: gx, cy: gy, rx: W * 0.5, ry: H * 0.36, fill: "url(#glare)", opacity: strength }), /* @__PURE__ */ react.createElement("ellipse", { cx: gx + W * 0.62, cy: gy + H * 0.55, rx: W * 0.32, ry: H * 0.12, transform: `rotate(-14 ${gx + W * 0.62} ${gy + H * 0.55})`, fill: "url(#glare)", opacity: 0.55 * strength }), /* @__PURE__ */ react.createElement("rect", { width: W, height: H, fill: "url(#vignette)" }));
 };
-const BoardDefs = () => /* @__PURE__ */ react.createElement("defs", null, /* @__PURE__ */ react.createElement("pattern", { id: "board-texture", patternUnits: "userSpaceOnUse", width: 1024, height: 1024 }, /* @__PURE__ */ react.createElement("image", { href: (0,esm.staticFile)("board-texture.png"), width: 1024, height: 1024 })), /* @__PURE__ */ react.createElement("filter", { id: "eraser-blur", x: "-20%", y: "-20%", width: "140%", height: "140%" }, /* @__PURE__ */ react.createElement("feGaussianBlur", { stdDeviation: "14" })), /* @__PURE__ */ react.createElement("filter", { id: "ghost-blur", x: "-10%", y: "-10%", width: "120%", height: "120%" }, /* @__PURE__ */ react.createElement("feGaussianBlur", { stdDeviation: "2.2" })), /* @__PURE__ */ react.createElement("radialGradient", { id: "glare" }, /* @__PURE__ */ react.createElement("stop", { offset: "0", stopColor: "#ffffff", stopOpacity: "0.6" }), /* @__PURE__ */ react.createElement("stop", { offset: "1", stopColor: "#ffffff", stopOpacity: "0" })), /* @__PURE__ */ react.createElement("radialGradient", { id: "vignette", cx: "0.5", cy: "0.48", r: "0.75" }, /* @__PURE__ */ react.createElement("stop", { offset: "0.55", stopColor: "#3a3f47", stopOpacity: "0" }), /* @__PURE__ */ react.createElement("stop", { offset: "1", stopColor: "#3a3f47", stopOpacity: "0.2" })), /* @__PURE__ */ react.createElement("filter", { id: "marker-ink", x: "-5%", y: "-5%", width: "110%", height: "110%" }, /* @__PURE__ */ react.createElement("feTurbulence", { type: "fractalNoise", baseFrequency: "0.55", numOctaves: "2", seed: "4", result: "n" }), /* @__PURE__ */ react.createElement("feDisplacementMap", { in: "SourceGraphic", in2: "n", scale: "2.2", xChannelSelector: "R", yChannelSelector: "G" })));
+const BoardDefs = ({ vignette, chalk }) => /* @__PURE__ */ react.createElement("defs", null, /* @__PURE__ */ react.createElement("pattern", { id: "board-texture", patternUnits: "userSpaceOnUse", width: 1024, height: 1024 }, /* @__PURE__ */ react.createElement("image", { href: (0,esm.staticFile)("board-texture.png"), width: 1024, height: 1024 })), /* @__PURE__ */ react.createElement("filter", { id: "dust", colorInterpolationFilters: "sRGB" }, /* @__PURE__ */ react.createElement("feColorMatrix", { type: "matrix", values: "0 0 0 0 0.9  0 0 0 0 0.91  0 0 0 0 0.89  0 0 0 1.5 0" })), /* @__PURE__ */ react.createElement("pattern", { id: "board-dust", patternUnits: "userSpaceOnUse", width: 1024, height: 1024 }, /* @__PURE__ */ react.createElement("image", { href: (0,esm.staticFile)("board-texture.png"), width: 1024, height: 1024, filter: "url(#dust)" })), /* @__PURE__ */ react.createElement("filter", { id: "eraser-blur", x: "-30%", y: "-30%", width: "160%", height: "160%" }, /* @__PURE__ */ react.createElement("feGaussianBlur", { stdDeviation: chalk ? 34 : 14 })), /* @__PURE__ */ react.createElement("filter", { id: "ghost-blur", x: "-10%", y: "-10%", width: "120%", height: "120%" }, /* @__PURE__ */ react.createElement("feGaussianBlur", { stdDeviation: "2.2" })), /* @__PURE__ */ react.createElement("radialGradient", { id: "glare" }, /* @__PURE__ */ react.createElement("stop", { offset: "0", stopColor: "#ffffff", stopOpacity: "0.6" }), /* @__PURE__ */ react.createElement("stop", { offset: "1", stopColor: "#ffffff", stopOpacity: "0" })), /* @__PURE__ */ react.createElement("radialGradient", { id: "vignette", cx: "0.5", cy: "0.48", r: "0.75" }, /* @__PURE__ */ react.createElement("stop", { offset: "0.55", stopColor: vignette, stopOpacity: "0" }), /* @__PURE__ */ react.createElement("stop", { offset: "1", stopColor: vignette, stopOpacity: "0.2" })), /* @__PURE__ */ react.createElement("filter", { id: "marker-ink", x: "-5%", y: "-5%", width: "110%", height: "110%" }, /* @__PURE__ */ react.createElement("feTurbulence", { type: "fractalNoise", baseFrequency: "0.55", numOctaves: "2", seed: "4", result: "n" }), /* @__PURE__ */ react.createElement("feDisplacementMap", { in: "SourceGraphic", in2: "n", scale: "2.2", xChannelSelector: "R", yChannelSelector: "G" })), /* @__PURE__ */ react.createElement("filter", { id: "chalk-ink", x: "-5%", y: "-5%", width: "110%", height: "110%", colorInterpolationFilters: "sRGB" }, /* @__PURE__ */ react.createElement("feTurbulence", { type: "fractalNoise", baseFrequency: "0.75", numOctaves: "2", seed: "9", result: "grain" }), /* @__PURE__ */ react.createElement("feDisplacementMap", { in: "SourceGraphic", in2: "grain", scale: "3.5", xChannelSelector: "R", yChannelSelector: "G", result: "rough" }), /* @__PURE__ */ react.createElement("feColorMatrix", { in: "grain", type: "matrix", values: "0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  4 0 0 0 -1.25", result: "tooth" }), /* @__PURE__ */ react.createElement("feComposite", { in: "rough", in2: "tooth", operator: "in" })));
 
 ;// ./src/remotion/Tools.tsx
 
 
 
 const MarkerBody = ({ color }) => /* @__PURE__ */ react.createElement("g", null, /* @__PURE__ */ react.createElement("path", { d: "M0 0 C3 -4 8 -5 13 -5 L13 5 C8 5 3 4 0 0 Z", fill: color }), /* @__PURE__ */ react.createElement("path", { d: "M12 -6 L44 -15 L44 15 L12 6 Z", fill: "url(#marker-cone)" }), /* @__PURE__ */ react.createElement("rect", { x: 43, y: -17, width: 9, height: 34, rx: 2, fill: color, opacity: 0.9 }), /* @__PURE__ */ react.createElement("rect", { x: 51, y: -19, width: 200, height: 38, rx: 7, fill: "url(#marker-barrel)" }), /* @__PURE__ */ react.createElement("rect", { x: 92, y: -19, width: 70, height: 38, fill: color, opacity: 0.88 }), /* @__PURE__ */ react.createElement("rect", { x: 96, y: -19, width: 2, height: 38, fill: "#fff", opacity: 0.35 }), /* @__PURE__ */ react.createElement("rect", { x: 238, y: -21, width: 84, height: 42, rx: 9, fill: color }), /* @__PURE__ */ react.createElement("rect", { x: 238, y: -21, width: 84, height: 42, rx: 9, fill: "url(#marker-cap-shade)" }), /* @__PURE__ */ react.createElement("rect", { x: 248, y: -27, width: 62, height: 7, rx: 3, fill: color }), /* @__PURE__ */ react.createElement("rect", { x: 51, y: -15, width: 186, height: 5, rx: 2.5, fill: "#fff", opacity: 0.7 }));
+const ChalkBody = ({ color }) => /* @__PURE__ */ react.createElement("g", null, /* @__PURE__ */ react.createElement("path", { d: "M0 0 C1 -6 7 -10 15 -11 L150 -11 C155 -11 158 -6 158 0 C158 6 155 11 150 11 L15 11 C7 10 1 6 0 0 Z", fill: color }), /* @__PURE__ */ react.createElement("path", { d: "M0 0 C1 -6 7 -10 15 -11 L150 -11 C155 -11 158 -6 158 0 C158 6 155 11 150 11 L15 11 C7 10 1 6 0 0 Z", fill: "url(#chalk-shade)" }), /* @__PURE__ */ react.createElement("ellipse", { cx: 155, cy: 0, rx: 3, ry: 10, fill: "#000", opacity: 0.1 }), /* @__PURE__ */ react.createElement("path", { d: "M40 -11 l3 3 M88 -11 l-2 4 M118 11 l3 -4", stroke: "#000", strokeWidth: 1.2, opacity: 0.12 }));
+const ChalkShadow = () => /* @__PURE__ */ react.createElement("rect", { x: 0, y: -11, width: 158, height: 22, rx: 10, fill: "#000" });
 const MarkerShadow = () => /* @__PURE__ */ react.createElement("g", { fill: "#1a1d22" }, /* @__PURE__ */ react.createElement("path", { d: "M0 0 L44 -15 L44 15 Z" }), /* @__PURE__ */ react.createElement("rect", { x: 43, y: -19, width: 280, height: 40, rx: 10 }));
-const ToolDefs = () => /* @__PURE__ */ react.createElement("defs", null, /* @__PURE__ */ react.createElement("linearGradient", { id: "marker-barrel", x1: "0", y1: "0", x2: "0", y2: "1" }, /* @__PURE__ */ react.createElement("stop", { offset: "0", stopColor: "#ffffff" }), /* @__PURE__ */ react.createElement("stop", { offset: "0.55", stopColor: "#ecedeb" }), /* @__PURE__ */ react.createElement("stop", { offset: "1", stopColor: "#c9ccce" })), /* @__PURE__ */ react.createElement("linearGradient", { id: "marker-cone", x1: "0", y1: "0", x2: "0", y2: "1" }, /* @__PURE__ */ react.createElement("stop", { offset: "0", stopColor: "#e9ebec" }), /* @__PURE__ */ react.createElement("stop", { offset: "1", stopColor: "#a9aeb3" })), /* @__PURE__ */ react.createElement("linearGradient", { id: "marker-cap-shade", x1: "0", y1: "0", x2: "0", y2: "1" }, /* @__PURE__ */ react.createElement("stop", { offset: "0", stopColor: "#fff", stopOpacity: "0.35" }), /* @__PURE__ */ react.createElement("stop", { offset: "0.5", stopColor: "#fff", stopOpacity: "0" }), /* @__PURE__ */ react.createElement("stop", { offset: "1", stopColor: "#000", stopOpacity: "0.28" })), /* @__PURE__ */ react.createElement("linearGradient", { id: "stick", x1: "0", y1: "0", x2: "0", y2: "1" }, /* @__PURE__ */ react.createElement("stop", { offset: "0", stopColor: "#f4f6f8" }), /* @__PURE__ */ react.createElement("stop", { offset: "0.45", stopColor: "#b9c0c7" }), /* @__PURE__ */ react.createElement("stop", { offset: "1", stopColor: "#6c747c" })), /* @__PURE__ */ react.createElement("filter", { id: "tool-shadow", x: "-30%", y: "-30%", width: "160%", height: "160%" }, /* @__PURE__ */ react.createElement("feGaussianBlur", { stdDeviation: "7" })));
+const ToolDefs = () => /* @__PURE__ */ react.createElement("defs", null, /* @__PURE__ */ react.createElement("linearGradient", { id: "marker-barrel", x1: "0", y1: "0", x2: "0", y2: "1" }, /* @__PURE__ */ react.createElement("stop", { offset: "0", stopColor: "#ffffff" }), /* @__PURE__ */ react.createElement("stop", { offset: "0.55", stopColor: "#ecedeb" }), /* @__PURE__ */ react.createElement("stop", { offset: "1", stopColor: "#c9ccce" })), /* @__PURE__ */ react.createElement("linearGradient", { id: "marker-cone", x1: "0", y1: "0", x2: "0", y2: "1" }, /* @__PURE__ */ react.createElement("stop", { offset: "0", stopColor: "#e9ebec" }), /* @__PURE__ */ react.createElement("stop", { offset: "1", stopColor: "#a9aeb3" })), /* @__PURE__ */ react.createElement("linearGradient", { id: "marker-cap-shade", x1: "0", y1: "0", x2: "0", y2: "1" }, /* @__PURE__ */ react.createElement("stop", { offset: "0", stopColor: "#fff", stopOpacity: "0.35" }), /* @__PURE__ */ react.createElement("stop", { offset: "0.5", stopColor: "#fff", stopOpacity: "0" }), /* @__PURE__ */ react.createElement("stop", { offset: "1", stopColor: "#000", stopOpacity: "0.28" })), /* @__PURE__ */ react.createElement("linearGradient", { id: "chalk-shade", x1: "0", y1: "0", x2: "0", y2: "1" }, /* @__PURE__ */ react.createElement("stop", { offset: "0", stopColor: "#fff", stopOpacity: "0.45" }), /* @__PURE__ */ react.createElement("stop", { offset: "0.4", stopColor: "#fff", stopOpacity: "0" }), /* @__PURE__ */ react.createElement("stop", { offset: "1", stopColor: "#000", stopOpacity: "0.3" })), /* @__PURE__ */ react.createElement("linearGradient", { id: "stick", x1: "0", y1: "0", x2: "0", y2: "1" }, /* @__PURE__ */ react.createElement("stop", { offset: "0", stopColor: "#f4f6f8" }), /* @__PURE__ */ react.createElement("stop", { offset: "0.45", stopColor: "#b9c0c7" }), /* @__PURE__ */ react.createElement("stop", { offset: "1", stopColor: "#6c747c" })), /* @__PURE__ */ react.createElement("filter", { id: "tool-shadow", x: "-30%", y: "-30%", width: "160%", height: "160%" }, /* @__PURE__ */ react.createElement("feGaussianBlur", { stdDeviation: "7" })));
 const MARKER_ANGLE = 52;
 const Marker = ({
   x,
@@ -5774,6 +5819,11 @@ const Marker = ({
     },
     /* @__PURE__ */ react.createElement(MarkerShadow, null)
   ), /* @__PURE__ */ react.createElement("g", { transform: `translate(${x} ${y}) rotate(${a}) scale(${s})` }, /* @__PURE__ */ react.createElement(MarkerBody, { color })));
+};
+const Chalk = ({ x, y, lift, tilt, color, scale }) => {
+  const a = MARKER_ANGLE + tilt;
+  const s = scale * (1 + lift * 0.05);
+  return /* @__PURE__ */ react.createElement("g", null, /* @__PURE__ */ react.createElement("g", { transform: `translate(${x + 4 + lift * 26} ${y + 6 + lift * 34}) rotate(${a}) scale(${s})`, filter: "url(#tool-shadow)", opacity: 0.45 - lift * 0.1 }, /* @__PURE__ */ react.createElement(ChalkShadow, null)), /* @__PURE__ */ react.createElement("g", { transform: `translate(${x} ${y}) rotate(${a}) scale(${s})` }, /* @__PURE__ */ react.createElement(ChalkBody, { color })));
 };
 const STICK_ANGLE = 30;
 const SECTIONS = [
@@ -5819,9 +5869,10 @@ const Pointer = ({
 
 
 
-const Ink = ({ tl, t }) => /* @__PURE__ */ react.createElement("g", { filter: "url(#marker-ink)", strokeLinecap: "round", strokeLinejoin: "round", fill: "none" }, tl.strokes.map((s, i) => {
+
+const Ink = ({ tl, t, chalk }) => /* @__PURE__ */ react.createElement("g", { filter: chalk ? "url(#chalk-ink)" : "url(#marker-ink)", strokeLinecap: "round", strokeLinejoin: "round", fill: "none" }, tl.strokes.map((s, i) => {
   const d = s.t0 <= t ? strokePath(s, t) : null;
-  return d ? /* @__PURE__ */ react.createElement("path", { key: i, d, stroke: s.color, strokeWidth: s.width, opacity: 0.93 }) : null;
+  return d ? /* @__PURE__ */ react.createElement("path", { key: i, d, stroke: s.color, strokeWidth: chalk ? s.width * 1.15 : s.width, opacity: chalk ? 0.9 : 0.93 }) : null;
 }));
 const pageCache = /* @__PURE__ */ new WeakMap();
 const Captions = ({ tl, t }) => {
@@ -5874,16 +5925,22 @@ const WhiteboardFrame = ({ tl, t, fps }) => {
   const toolScale = Math.sqrt(cam.zoom / 1.35) * (Math.min(W, H) / 1080);
   const pointer = tl.pointers.find((g) => t >= g.t0 && t <= g.t1);
   const pointerAt = pointer ? toScreen(pointer.target, cam, W, H) : null;
-  return /* @__PURE__ */ react.createElement("div", { style: { position: "relative", width: W, height: H, overflow: "hidden" } }, /* @__PURE__ */ react.createElement("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, style: { display: "block" } }, /* @__PURE__ */ react.createElement(BoardDefs, null), /* @__PURE__ */ react.createElement(ToolDefs, null), /* @__PURE__ */ react.createElement("rect", { width: W, height: H, fill: "#f3f3ef" }), /* @__PURE__ */ react.createElement("g", { transform: cameraTransform(cam, W, H) }, /* @__PURE__ */ react.createElement(BoardSurface, { wear: tl.style.wear, font: tl.style.font }), /* @__PURE__ */ react.createElement(Ink, { tl, t })), /* @__PURE__ */ react.createElement(Glare, { x: cam.x * cam.zoom, y: cam.y * cam.zoom, W, H }), pointer && pointerAt ? /* @__PURE__ */ react.createElement(Pointer, { g: pointer, t, x: pointerAt[0], y: pointerAt[1], scale: toolScale }) : null, pen.visible ? /* @__PURE__ */ react.createElement(Marker, { x: pen.x, y: pen.y, lift: pen.lift, tilt: pen.tilt, color: pen.color, scale: toolScale }) : null), tl.captions ? /* @__PURE__ */ react.createElement(Captions, { tl, t }) : null);
+  const theme = THEMES[tl.style.theme];
+  const Tool = theme.chalk ? Chalk : Marker;
+  return /* @__PURE__ */ react.createElement("div", { style: { position: "relative", width: W, height: H, overflow: "hidden" } }, /* @__PURE__ */ react.createElement("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, style: { display: "block" } }, /* @__PURE__ */ react.createElement(BoardDefs, { vignette: theme.vignette, chalk: theme.chalk }), /* @__PURE__ */ react.createElement(ToolDefs, null), /* @__PURE__ */ react.createElement("rect", { width: W, height: H, fill: theme.board }), /* @__PURE__ */ react.createElement("g", { transform: cameraTransform(cam, W, H) }, /* @__PURE__ */ react.createElement(BoardSurface, { wear: tl.style.wear, font: tl.style.font, theme }), /* @__PURE__ */ react.createElement(Ink, { tl, t, chalk: theme.chalk })), /* @__PURE__ */ react.createElement(Glare, { x: cam.x * cam.zoom, y: cam.y * cam.zoom, W, H, strength: theme.glare }), pointer && pointerAt ? /* @__PURE__ */ react.createElement(Pointer, { g: pointer, t, x: pointerAt[0], y: pointerAt[1], scale: toolScale }) : null, pen.visible ? /* @__PURE__ */ react.createElement(Tool, { x: pen.x, y: pen.y, lift: pen.lift, tilt: pen.tilt, color: pen.color, scale: toolScale }) : null), tl.captions ? /* @__PURE__ */ react.createElement(Captions, { tl, t }) : null);
 };
-const SOUNDS = { write: { src: "marker.wav", seconds: 6 }, line: { src: "line.wav", seconds: 4 } };
+const SOUNDS = {
+  marker: { write: { src: "marker.wav", seconds: 6 }, line: { src: "line.wav", seconds: 4 } },
+  chalk: { write: { src: "chalk-write.wav", seconds: 6 }, line: { src: "chalk-line.wav", seconds: 4 } }
+};
 const MarkerSounds = ({ tl }) => {
   const { fps } = (0,esm.useVideoConfig)();
   const r = rng(7);
+  const set = THEMES[tl.style.theme].chalk ? SOUNDS.chalk : SOUNDS.marker;
   return /* @__PURE__ */ react.createElement(react.Fragment, null, tl.sounds.map((s, i) => {
     const from = Math.round(s.t0 * fps);
     const dur = Math.max(2, Math.round((s.t1 - s.t0) * fps));
-    const file = SOUNDS[s.kind];
+    const file = set[s.kind];
     const room = Math.floor(file.seconds * fps) - dur;
     const offset = room > 0 ? Math.floor(r() * room) : 0;
     const gain = 0.45 + r() * 0.15;
@@ -5904,7 +5961,7 @@ const Whiteboard = ({ scene, sound = true }) => {
   const frame = (0,esm.useCurrentFrame)();
   const { fps } = (0,esm.useVideoConfig)();
   const tl = (0,react.useMemo)(() => compile(scene), [scene]);
-  return /* @__PURE__ */ react.createElement(esm.AbsoluteFill, { style: { backgroundColor: "#f3f3ef" } }, /* @__PURE__ */ react.createElement(WhiteboardFrame, { tl, t: frame / fps, fps }), sound ? /* @__PURE__ */ react.createElement(MarkerSounds, { tl }) : null);
+  return /* @__PURE__ */ react.createElement(esm.AbsoluteFill, { style: { backgroundColor: THEMES[tl.style.theme].board } }, /* @__PURE__ */ react.createElement(WhiteboardFrame, { tl, t: frame / fps, fps }), sound ? /* @__PURE__ */ react.createElement(MarkerSounds, { tl }) : null);
 };
 
 ;// ./src/remotion/Sheet.tsx
@@ -41175,7 +41232,7 @@ var NoReactInternals = {
 /******/ 	// This entry module is referenced by other modules so it can't be inlined
 /******/ 	__webpack_require__(6507);
 /******/ 	__webpack_require__(3999);
-/******/ 	__webpack_require__(5157);
+/******/ 	__webpack_require__(1219);
 /******/ 	__webpack_require__(3610);
 /******/ 	var __webpack_exports__ = __webpack_require__(3482);
 /******/ 	

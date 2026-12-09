@@ -192,6 +192,14 @@ group drawings by colour: write all the items in black, switch once with `pen`, 
 them all in green. Keep `say` off the `pen` action itself: a line there waits for the previous
 line to finish before the swap starts, which makes the video longer.
 
+`style.theme` picks the board: `whiteboard` (the default, a marker on white), `chalkboard`
+(chalk on black slate) or `greenboard` (chalk on green slate). When someone asks for a
+blackboard, papan tulis hitam or papan kapur, use `chalkboard`. Named colours keep their role
+in every theme, so switching theme needs no other change: `black` and `white` are both the
+main ink, dark marker or white chalk, and `blue`, `red`, `green` and `yellow` become pastel
+chalk on slate. Use the names rather than `#rrggbb` on slate, since a dark hex colour barely
+shows there, and the gate warns `color.low_contrast` when it would not.
+
 To refer back to something, use `point` (a pointer slides in and taps it), `circle` or
 `underline`. `annotate` adds a short label with a curved arrow on the free side; on a map,
 give it a `side` that points into open sea, because the automatic choice can still land on

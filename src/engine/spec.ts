@@ -28,7 +28,9 @@ const COORD = 8000;
 const num = (min: number, max: number, doc: string, extra: Partial<Field> = {}): Field =>
   ({ t: "number", min, max, doc, ...extra }) as Field;
 
-export const COLORS = ["black", "blue", "red", "green"] as const;
+import { COLORS, THEME_NAMES } from "./theme";
+
+export { COLORS };
 export const ID_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 export const SIDES = ["auto", "top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right"];
 export const SUBTITLE_EXTS = [".srt", ".vtt"];
@@ -46,7 +48,7 @@ const TIME_DOC = 'seconds (90) or a time string: "90s", "2m", "1m30s", "1:30", "
 
 const COMMON: Record<string, Field> = {
   id: { t: "id", doc: "Name for this drawing, so later actions can target it. Letters, digits, - and _; starts with a letter." },
-  color: { t: "color", doc: `Marker colour: ${COLORS.join(", ")} or #rrggbb. Default: the current pen (see pen).` },
+  color: { t: "color", doc: `Marker colour: ${COLORS.join(", ")} or #rrggbb. Names follow the theme (see style.theme). Default: the current pen (see pen).` },
   width: num(1, 30, "Marker width in board px. Text picks its own from its size. Default: the current pen, else 6."),
   at: {
     t: "time",
@@ -243,6 +245,12 @@ export const ACTION_ALIASES: Record<string, string> = {
 };
 
 export const STYLE: Record<string, Field> = {
+  theme: {
+    t: "enum",
+    values: THEME_NAMES,
+    doc: "The board: whiteboard (white, marker), chalkboard (black slate, chalk) or greenboard (green slate, chalk). Named colours follow it, so black and white both draw white chalk on slate.",
+    default: "whiteboard",
+  },
   font: { t: "font", doc: "Handwriting font for every write (see `whiteboard fonts`).", default: "EMSTech" },
   messiness: num(0, 1, "0 = typeset letters, 1 = loose hand.", { default: 0.8 }),
   wear: num(0, 1, "0 = brand-new board, 1 = used daily (grain, eraser swirls, ghost writing).", { default: 0.6 }),
@@ -333,6 +341,7 @@ export const CODES: Record<string, { severity: "error" | "warning"; doc: string 
   "arrow.same_ends": { severity: "error", doc: "An arrow from a place to itself." },
   "camera.nothing_drawn": { severity: "error", doc: 'camera focus "all" before anything is drawn.' },
   "camera.held_offscreen": { severity: "warning", doc: "A drawing made under a held shot is partly or wholly outside the frame." },
+  "color.low_contrast": { severity: "warning", doc: "A colour that barely shows on this theme's board." },
   "narration.file_missing": { severity: "error", doc: "narration.subtitles or narration.audio names a file that is not there." },
   "narration.file_type": { severity: "error", doc: "The subtitles or audio file has an extension whiteboard cannot read." },
   "narration.parse_error": { severity: "error", doc: "The subtitles file has unreadable or broken cues." },

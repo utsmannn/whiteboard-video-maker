@@ -22,6 +22,7 @@ import {
   TOP,
   VIDEO,
 } from "./spec";
+import { THEMES, contrast, inkOf } from "./theme";
 import { Cue, formatTime, parseSubtitles, parseTime } from "./time";
 import { Pt } from "./geometry";
 import { Action, DEFAULT_STYLE, DEFAULT_VIDEO, Element, Narration, Scene, ShapeDef, Timeline, compile, placePath } from "./timeline";
@@ -694,6 +695,19 @@ export function gate(input: unknown, opts: GateOptions = {}): GateResult {
         hint: "Fine if the last shot is an overview; otherwise make the text larger or the board more compact.",
       });
   }
+
+  const theme = THEMES[tl.style.theme];
+  scene.actions.forEach((act, i) => {
+    const c = (act as { color?: string }).color;
+    if (typeof c !== "string") return;
+    const ink = inkOf(theme, c);
+    if (/^#[0-9a-fA-F]{6}$/.test(ink) && contrast(ink, theme.board) < 2)
+      warn("color.low_contrast", `actions[${i}].color ${c} barely shows on a ${tl.style.theme}.`, {
+        path: `actions[${i}].color`,
+        action: i,
+        hint: theme.chalk ? "Use a named colour: they map to chalk that shows on slate." : "Use black, blue, red or green, or a darker #rrggbb.",
+      });
+  });
 
   const held = new Set(tl.elements.filter((e) => e.offscreen).map((e) => e.index));
   for (const i of held)

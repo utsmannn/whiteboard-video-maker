@@ -5,18 +5,12 @@ import { DEFAULT_FONT, layoutText } from "./font";
 import { Pt, Rect, boundsOf, center, clamp, cumulative, dist, edgePoint, grow, lerpPt, union } from "./geometry";
 import { alignSays } from "./narration";
 import { hash } from "./random";
+import { ColorName, THEMES, ThemeName, inkOf } from "./theme";
 import * as shape from "./shapes";
 import { Cue, seconds } from "./time";
 import { Placed, Placement, flattenPath, place } from "./vector";
 
-export const INK = {
-  black: "#22252b",
-  blue: "#1f4fb4",
-  red: "#cf3530",
-  green: "#1d8049",
-} as const;
-
-type Ink = keyof typeof INK | (string & {});
+type Ink = ColorName | (string & {});
 type Target = string | Pt;
 /** Seconds, or a string like "2m", "1:30", "cue:3". */
 export type Time = number | string;
@@ -117,6 +111,7 @@ export type Beat = { index: number; type: Action["type"]; id?: string; t0: numbe
 export type TimedCue = Cue & { action?: number; estimated: boolean };
 
 export type Style = {
+  theme?: ThemeName;
   font?: string;
   messiness?: number;
   wear?: number;
@@ -160,6 +155,7 @@ export type Scene = {
 };
 
 export const DEFAULT_STYLE: Required<Style> = {
+  theme: "whiteboard",
   font: DEFAULT_FONT,
   messiness: 0.8,
   wear: 0.6,
@@ -325,7 +321,8 @@ export function compile(scene: Scene, opt: CompileOptions = {}): Timeline {
   let held = false;
   let t = 0.5;
   let tip: Pt | null = null;
-  let penColor: string = INK.black;
+  const theme = THEMES[style.theme];
+  let penColor: string = theme.ink.black;
   let penWidth: number | undefined;
   let spoken = 0;
   let speechFree = 0;
@@ -373,7 +370,7 @@ export function compile(scene: Scene, opt: CompileOptions = {}): Timeline {
     camFree = t1;
   };
   const restPen = (at: number) => (tip === null ? at : penTo(null, at));
-  const colorOf = (c: Ink | undefined) => (c === undefined ? undefined : (INK[c as keyof typeof INK] ?? c));
+  const colorOf = (c: Ink | undefined) => (c === undefined ? undefined : inkOf(theme, c));
 
   for (let ai = 0; ai < script.length; ai++) {
     const a = script[ai];

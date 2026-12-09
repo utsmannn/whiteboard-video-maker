@@ -22,6 +22,18 @@ const MarkerBody: React.FC<{ color: string }> = ({ color }) => (
   </g>
 );
 
+/** A stick of chalk, its tip worn round against the board, at (0, 0) with the body along +x. */
+const ChalkBody: React.FC<{ color: string }> = ({ color }) => (
+  <g>
+    <path d="M0 0 C1 -6 7 -10 15 -11 L150 -11 C155 -11 158 -6 158 0 C158 6 155 11 150 11 L15 11 C7 10 1 6 0 0 Z" fill={color} />
+    <path d="M0 0 C1 -6 7 -10 15 -11 L150 -11 C155 -11 158 -6 158 0 C158 6 155 11 150 11 L15 11 C7 10 1 6 0 0 Z" fill="url(#chalk-shade)" />
+    <ellipse cx={155} cy={0} rx={3} ry={10} fill="#000" opacity={0.1} />
+    <path d="M40 -11 l3 3 M88 -11 l-2 4 M118 11 l3 -4" stroke="#000" strokeWidth={1.2} opacity={0.12} />
+  </g>
+);
+
+const ChalkShadow: React.FC = () => <rect x={0} y={-11} width={158} height={22} rx={10} fill="#000" />;
+
 const MarkerShadow: React.FC = () => (
   <g fill="#1a1d22">
     <path d="M0 0 L44 -15 L44 15 Z" />
@@ -44,6 +56,11 @@ export const ToolDefs: React.FC = () => (
       <stop offset="0" stopColor="#fff" stopOpacity="0.35" />
       <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
       <stop offset="1" stopColor="#000" stopOpacity="0.28" />
+    </linearGradient>
+    <linearGradient id="chalk-shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stopColor="#fff" stopOpacity="0.45" />
+      <stop offset="0.4" stopColor="#fff" stopOpacity="0" />
+      <stop offset="1" stopColor="#000" stopOpacity="0.3" />
     </linearGradient>
     <linearGradient id="stick" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stopColor="#f4f6f8" />
@@ -79,6 +96,22 @@ export const Marker: React.FC<{ x: number; y: number; lift: number; tilt: number
       </g>
       <g transform={`translate(${x} ${y}) rotate(${a}) scale(${s})`}>
         <MarkerBody color={color} />
+      </g>
+    </g>
+  );
+};
+
+/** Chalk held like the marker; its shadow is darker, since slate is darker than a whiteboard. */
+export const Chalk: React.FC<{ x: number; y: number; lift: number; tilt: number; color: string; scale: number }> = ({ x, y, lift, tilt, color, scale }) => {
+  const a = MARKER_ANGLE + tilt;
+  const s = scale * (1 + lift * 0.05);
+  return (
+    <g>
+      <g transform={`translate(${x + 4 + lift * 26} ${y + 6 + lift * 34}) rotate(${a}) scale(${s})`} filter="url(#tool-shadow)" opacity={0.45 - lift * 0.1}>
+        <ChalkShadow />
+      </g>
+      <g transform={`translate(${x} ${y}) rotate(${a}) scale(${s})`}>
+        <ChalkBody color={color} />
       </g>
     </g>
   );

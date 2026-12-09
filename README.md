@@ -91,6 +91,12 @@ scene from stdin.
 }
 ```
 
+`"style": { "theme": "chalkboard" }` draws in chalk on black slate, and `greenboard` on green
+slate; the default is `whiteboard`. Named colours (`black`, `white`, `blue`, `red`, `green`,
+`yellow`) keep their role in each theme: `black` and `white` are the main ink, dark marker on a
+whiteboard and white chalk on slate. The chalk themes also swap the marker for a chalk stick
+and its sounds.
+
 Coordinates are board pixels, with y pointing down and a limit of ±8000 each way. You do not
 steer the camera step by step: it frames the first drawing, then moves when new work would
 fall outside the frame or would show much bigger closer up. A drawing's `camera` field changes
@@ -246,7 +252,8 @@ node scripts/build-arabic.mjs NotoSansArabic-Thin.ttf
 ```
 
 The marker sounds are `public/marker.wav`, a scribble used for writing, and `public/line.wav`,
-a steady drag for lines and shapes that `scripts/make-sounds.mjs` synthesises.
+a steady drag for lines and shapes. The chalk themes use `public/chalk-write.wav` and
+`public/chalk-line.wav`. `scripts/make-sounds.mjs` synthesises all but `marker.wav`.
 
 ### Layout
 
@@ -259,6 +266,7 @@ src/engine/runtime.ts   per-frame evaluation: camera, marker
 src/engine/narration.ts matching say lines to cues, splitting subtitles into pages
 src/engine/vector.ts    SVG and GeoJSON to strokes: transforms, simplification, placement
 src/engine/font.ts      handwriting layout, Arabic joining and right-to-left lines
+src/engine/theme.ts     board themes: surface, ink palette, marker or chalk
 src/trace/              bitmap to strokes, picture to sketch, faces from landmarks
 src/remotion/           board, ink, tools, subtitles, contact sheet
 examples/               ai-agent.json, narrated.json, peta.json
