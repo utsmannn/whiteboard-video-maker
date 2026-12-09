@@ -1,3 +1,5 @@
+<img src="docs/banner.webp" alt="A hand-drawn diagram that turns from a whiteboard into a chalkboard, with the word whiteboard across both" width="100%">
+
 # whiteboard
 
 whiteboard turns a scene file (JSON) into a whiteboard video. Everything happens on one
@@ -31,9 +33,11 @@ Rendering takes a while: on the Mac mini this was built on, a 36-second video to
 
 Each of these was made by an AI agent with the skill. Click a picture to play the video.
 
-| [![How an agent harness works](docs/samples/agent-harness.jpg)](https://cdn.kiatkoding.com/main/whiteboard-video/agent-harness-chalkboard.mp4) | [![Europe's quest for spices](docs/samples/europe-spices.jpg)](https://cdn.kiatkoding.com/main/whiteboard-video/europe-spice-route-chalkboard.mp4) | [![Max Weber's philosophy](docs/samples/max-weber.jpg)](https://cdn.kiatkoding.com/main/whiteboard-video/max-weber-philosophy-meguri.mp4) |
-|---|---|---|
-| **How an agent harness works**: the loop, tool calls, MCP and compaction. Chalkboard, English voice-over and captions, 854x480, 2:13. | **Europe's quest for spices**: a map tour from Lisbon round the Cape of Good Hope to Calicut and Maluku. Chalkboard, captions, 854x480, 1:09. | **Max Weber's philosophy**: his sources, ideas and legacy, with traced drawings of Weber. Whiteboard, 1920x1080, 1:05. |
+| [![How an agent harness works](docs/samples/agent-harness.jpg)](https://cdn.kiatkoding.com/main/whiteboard-video/agent-harness-chalkboard.mp4) | [![Europe's quest for spices](docs/samples/europe-spices.jpg)](https://cdn.kiatkoding.com/main/whiteboard-video/europe-spice-route-chalkboard.mp4) |
+|---|---|
+| **How an agent harness works**: the loop, tool calls, MCP and compaction. Chalkboard, English voice-over and captions, 854x480, 2:13. | **Europe's quest for spices**: a map tour from Lisbon round the Cape of Good Hope to Calicut and Maluku. Chalkboard, captions, 854x480, 1:09. |
+| [![Max Weber's philosophy](docs/samples/max-weber.jpg)](https://cdn.kiatkoding.com/main/whiteboard-video/max-weber-philosophy-meguri.mp4) | [![A short history of zero](docs/samples/zero.jpg)](https://cdn.kiatkoding.com/main/whiteboard-video/zero-history-whiteboard.mp4) |
+| **Max Weber's philosophy**: his sources, ideas and legacy, with traced drawings of Weber. Whiteboard, 1920x1080, 1:05. | **A short history of zero**: from Babylon and Brahmagupta to the Arabic *sifr*, Fibonacci and binary, with Arabic handwriting. Whiteboard, English voice-over, 854x480, 1:28. |
 
 ## Install
 
@@ -279,7 +283,7 @@ src/engine/theme.ts     board themes: surface, ink palette, marker or chalk
 src/trace/              bitmap to strokes, picture to sketch, faces from landmarks
 src/remotion/           board, ink, tools, subtitles, contact sheet
 examples/               ai-agent.json, narrated.json, peta.json
-docs/samples/           thumbnails for the sample videos in this README
+docs/                   the README banner and thumbnails for the sample videos
 scripts/                build-skill.mjs (the skill's built files), font, sound and texture tools
 skills/whiteboard-video/ the agent skill: SKILL.md, references, scripts (whiteboard.mjs, face.mjs, voice.py),
                         site/ (built), remotion/ (the pinned renderer and its lockfile)
