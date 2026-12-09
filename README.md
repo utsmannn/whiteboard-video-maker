@@ -27,6 +27,14 @@ should work wherever Remotion does, but it has only been tested on macOS with Ap
 Rendering takes a while: on the Mac mini this was built on, a 36-second video took about
 6 minutes. A contact sheet takes a few seconds, so review with `sheet` before you render.
 
+## Samples
+
+Each of these was made by an AI agent with the skill. Click a picture to play the video.
+
+| [![How an agent harness works](docs/samples/agent-harness.jpg)](https://cdn.kiatkoding.com/main/whiteboard-video/agent-harness-chalkboard.mp4) | [![Europe's quest for spices](docs/samples/europe-spices.jpg)](https://cdn.kiatkoding.com/main/whiteboard-video/europe-spice-route-chalkboard.mp4) | [![Max Weber's philosophy](docs/samples/max-weber.jpg)](https://cdn.kiatkoding.com/main/whiteboard-video/max-weber-philosophy-meguri.mp4) |
+|---|---|---|
+| **How an agent harness works**: the loop, tool calls, MCP and compaction. Chalkboard, English voice-over and captions, 854x480, 2:13. | **Europe's quest for spices**: a map tour from Lisbon round the Cape of Good Hope to Calicut and Maluku. Chalkboard, captions, 854x480, 1:09. | **Max Weber's philosophy**: his sources, ideas and legacy, with traced drawings of Weber. Whiteboard, 1920x1080, 1:05. |
+
 ## Install
 
 The agent skill, for Claude Code, Codex and other coding agents:
@@ -271,6 +279,7 @@ src/engine/theme.ts     board themes: surface, ink palette, marker or chalk
 src/trace/              bitmap to strokes, picture to sketch, faces from landmarks
 src/remotion/           board, ink, tools, subtitles, contact sheet
 examples/               ai-agent.json, narrated.json, peta.json
+docs/samples/           thumbnails for the sample videos in this README
 scripts/                build-skill.mjs (the skill's built files), font, sound and texture tools
 skills/whiteboard-video/ the agent skill: SKILL.md, references, scripts (whiteboard.mjs, face.mjs, voice.py),
                         site/ (built), remotion/ (the pinned renderer and its lockfile)
