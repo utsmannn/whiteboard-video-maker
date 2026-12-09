@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: asks-brief-first
+expected_outcome: |
+  The agent replies with a proposed brief for a video about Max Weber: what it covers and its angle, an outline of beats in order, and defaults for length, format, board and narration. It then waits for the user's answer, without generating or tracing pictures, writing a scene or rendering.

@@ -1,6 +1,6 @@
 ---
 name: whiteboard-video
-description: Make whiteboard-style explainer videos with the `whiteboard` CLI. A hand draws text, boxes, arrows, icons and maps on one board, the camera follows the new work, and narration plays as a voice-over, subtitles or both. You write a JSON scene, get it past the gate, review a contact sheet and render an MP4. Use this skill whenever someone wants a whiteboard video, a doodle or sketch explainer, a hand-drawn animation of a diagram, process, comparison or map, or a voice-over or subtitles for such a video, even when they do not name the tool. It also covers Indonesian requests such as "video papan tulis", "video penjelasan" or "animasi coret-coret".
+description: Make whiteboard-style explainer videos with the `whiteboard` CLI. A hand draws text, boxes, arrows, icons and maps on one board, the camera follows the new work, and narration plays as a voice-over, subtitles or both. You agree on a brief with the user, write a JSON scene, get it past the gate, review a contact sheet and render an MP4. Use this skill whenever someone wants a whiteboard video, a doodle or sketch explainer, a hand-drawn animation of a diagram, process, comparison or map, or a voice-over or subtitles for such a video, even when they do not name the tool. It also covers Indonesian requests such as "video papan tulis", "video penjelasan" or "animasi coret-coret".
 ---
 
 # Whiteboard videos
@@ -57,17 +57,28 @@ guessing field names.
 
 ## Workflow
 
-1. Ask which format the video is for, unless the user said, because the layout depends on
-   it: landscape 16:9 (1920x1080, for YouTube or slides), vertical 9:16 (1080x1920, for Reels,
-   TikTok or Shorts), square 1:1 (1080x1080) or 4:5 (1080x1350, for a feed post). Set
-   `video.width` and `video.height` to match. Ask in the same message as the voice-over
-   question below.
-2. Plan the video: the spoken lines (or a list of beats) and a rough layout. See "Designing
-   the board", and for a story that moves across a map, the map tour in
-   `references/patterns.md`. Agree on the length with the user before building anything long:
-   rendering takes about ten times the video's length. If the user wants a voice-over, settle
-   the voice service and its API key first (see "Voice-over"), so they can sort out a key while
-   you work.
+1. Agree on a brief before building anything. A topic such as "Max Weber" can go many ways,
+   and a render takes about ten times the video's length, so a wrong direction costs the user
+   a long wait. Send one message that proposes:
+   - what the video explains, for whom, and what the viewer should come away with;
+   - the direction: an outline of 3 to 7 beats in order, one sentence each;
+   - the length and the language;
+   - the format, because the layout depends on it: landscape 16:9 (1920x1080, for YouTube or
+     slides), vertical 9:16 (1080x1920, for Reels, TikTok or Shorts), square 1:1 (1080x1080)
+     or 4:5 (1080x1350, for a feed post);
+   - the board (`whiteboard`, `chalkboard` or `greenboard`) and whether the video is silent,
+     captioned or voiced; for a voice-over, ask the service and key questions from
+     "Voice-over" in this message too, so the user can sort out a key while you work;
+   - any pictures you plan to generate or trace.
+
+   Take what the request already says and offer a default for the rest, so a short "ok" is
+   enough. Then wait for the answer: do not generate pictures, write the scene or render
+   before it. When the user changes direction, update the outline and confirm again. Go
+   straight on only when the user said to go ahead without checking, or already settled all
+   of it.
+2. Plan the video along the agreed outline: the spoken lines (or a list of beats) and a rough
+   layout. See "Designing the board", and for a story that moves across a map, the map tour
+   in `references/patterns.md`. Set `video.width` and `video.height` to the agreed format.
 3. Write `scene.json` in a folder of its own, since the video and any voice clips go next to
    it. To start from something that works, use `whiteboard example narrated` (a narrated
    diagram), `whiteboard example peta` (a map of Indonesia with pins) or a pattern from

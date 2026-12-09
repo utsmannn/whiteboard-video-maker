@@ -42,8 +42,9 @@ repository with `node`, as above.
 
 ## Agent skill
 
-`skills/whiteboard-video` teaches an agent to use the CLI: plan the narration and the
-board, loop on `whiteboard check`, review a contact sheet, add a voice-over, and render.
+`skills/whiteboard-video` teaches an agent to use the CLI: agree on a brief with the user (the
+topic, the outline, length, format and board) before building anything, plan the narration and
+the board, loop on `whiteboard check`, review a contact sheet, add a voice-over, and render.
 `references/patterns.md` holds four layouts that pass the gate (checklist, comparison, cycle,
 map with pins). The test prompts used to check the skill live outside it, in
 `evals/whiteboard-video/`, so they are not installed with it.
